@@ -322,6 +322,9 @@ if fpath:
 else:
     print("SKIP font import tests (no TTF font found on this machine)")
 s, h, _ = admin.post("/Admin/AppearanceReset", {}, "/Admin/Appearance"); s, h, _ = admin.get("/"); check("reset also restores fonts and text size", "--font-scale:1;" in h or "--font-scale:1}" in h)
+# --- phone menu: scrolls inside the screen, submenus open in place (both directions)
+s, css, _ = admin.get("/css/app.css"); check("phone menu scrolls inside the screen", "max-height: calc(100dvh - 70px)" in css and "position: static !important" in css)
+s, h, _ = admin.get("/"); check("phone menu classes present", "new-dd" in h and "user-dd" in h and "topbar-tools" in h)
 # --- responsive: phone-friendly markup is present
 s, h, _ = admin.get("/Kpi/Tracking"); check("responsive: tracking rows turn into cards on phones", "m-cards" in h and 'data-label=' in h)
 s, h, _ = admin.get("/Admin/Audit"); check("responsive: audit rows are compact cards on phones", "audit-table m-cards" in h)

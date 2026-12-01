@@ -447,6 +447,20 @@ img, canvas, svg { max-width: 100%; }
 /* the top bar folds into the menu button below 1200px; keep the opened menu roomy */
 @media (max-width: 1199.98px) {
   .topbar .navbar-collapse { margin-top: .6rem; padding-bottom: .6rem; }
+  /* the opened menu never grows past the screen: it scrolls inside itself, so every item can be reached */
+  .topbar .navbar-collapse { max-height: calc(100vh - 70px); max-height: calc(100dvh - 70px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .topbar .navbar-collapse.collapsing { overflow: hidden; }
+  /* submenus open inside the menu, full width, in both directions (the pop-up positioning is switched off) */
+  .topbar .navbar-collapse .dropdown-menu { position: static !important; inset: auto !important; transform: none !important; float: none; width: 100%; min-width: 0 !important; margin: .35rem 0 .15rem !important; box-shadow: none; text-align: start; }
+  .topbar .navbar-collapse .dropdown-item { white-space: normal; }
+  .topbar .new-dd > .btn { width: 100%; justify-content: center; }
+  /* help and language side by side, the account on its own full-width row */
+  .topbar .topbar-tools { flex-wrap: wrap; }
+  .topbar .topbar-tools > .btn, .topbar .topbar-tools > form { flex: 1 1 0; min-width: 0; }
+  .topbar .topbar-tools > form .btn { width: 100%; }
+  .topbar .user-dd { flex: 1 0 100%; }
+  .topbar .user-toggle { width: 100%; padding: .45rem .6rem; border-radius: 10px; background: rgba(255,255,255,.1); min-height: 48px; }
+  .topbar .user-toggle .user-name { flex: 1; font-size: .95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .topbar .navbar-nav .nav-link { padding: .7rem .8rem !important; font-size: 1rem; }
   .topbar .dropdown-item { padding: .6rem .9rem; }
 }

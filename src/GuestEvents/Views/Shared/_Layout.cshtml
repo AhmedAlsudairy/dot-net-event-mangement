@@ -90,14 +90,14 @@
                                 <li><a class="dropdown-item" href="/Kpi/Admin/ImportExcel"><i class="bi bi-file-earmark-excel"></i>@L.T("Import KPIs (Excel)", "استيراد المؤشرات (Excel)")</a></li>
                                 <li><hr class="dropdown-divider" /></li>
                                 <li><a class="dropdown-item" asp-controller="Admin" asp-action="Audit"><i class="bi bi-clock-history"></i>@L["Audit"]</a></li>
-                                <li><a class="dropdown-item" asp-controller="Admin" asp-action="Notifications"><i class="bi bi-envelope-paper"></i>Notifications</a></li>
+                                <li><a class="dropdown-item" asp-controller="Admin" asp-action="Notifications"><i class="bi bi-envelope-paper"></i>@L.T("Email log", "سجل البريد")</a></li>
                             </ul>
                         </li>
                     }
                 </ul>
                 @if (User.IsInRole(Roles.Staff) || User.IsInRole(Roles.Admin))
                 {
-                    <div class="dropdown me-lg-2 mb-2 mb-lg-0">
+                    <div class="dropdown new-dd me-lg-2 mb-2 mb-lg-0">
                         <button class="btn btn-warning btn-sm fw-semibold dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-plus-lg"></i>@L.T("New request", "طلب جديد")</button>
                         <ul class="dropdown-menu">
                             <li><a class="dropdown-item" asp-controller="Events" asp-action="Create"><i class="bi bi-calendar2-event"></i>@L["NewEvent"]</a></li>
@@ -108,7 +108,7 @@
                 }
             }
             else { <ul class="navbar-nav me-auto"></ul> }
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 topbar-tools">
                 @if (authed) { <a class="btn btn-sm btn-outline-light" href="@(eventsUser ? Url.Action("Index", "Help") : "/Kpi/Help/SiteMap")" title="@L["Help"]"><i class="bi bi-question-circle"></i></a> }
                 <form method="post" action="/lang">
                     @Html.AntiForgeryToken()
@@ -117,9 +117,9 @@
                 </form>
                 @if (authed)
                 {
-                    <div class="dropdown">
-                        <a href="#" class="d-flex align-items-center gap-2 text-decoration-none text-white" data-bs-toggle="dropdown" aria-expanded="false">
-                            <span class="avatar">@initial</span><span class="d-none d-xxl-inline small">@name</span><i class="bi bi-chevron-down small"></i>
+                    <div class="dropdown user-dd">
+                        <a href="#" class="user-toggle d-flex align-items-center gap-2 text-decoration-none text-white" data-bs-toggle="dropdown" aria-expanded="false">
+                            <span class="avatar">@initial</span><span class="d-inline d-xl-none d-xxl-inline small user-name">@name</span><i class="bi bi-chevron-down small"></i>
                         </a>
                         <div class="dropdown-menu dropdown-menu-end p-2" style="min-width:230px">
                             <div class="px-2 pb-2 border-bottom mb-2">
@@ -212,6 +212,15 @@
             document.documentElement.style.setProperty('--font-scale', (parseInt(v, 10) / 100).toString()); paint(); }); });
         paint();
     })();
+</script>
+<script>
+    // phone menu: when a submenu opens inside the scrollable menu, bring it into view
+    document.addEventListener('shown.bs.dropdown', function (e) {
+        var box = e.target.closest('.topbar .navbar-collapse'); if (!box || window.matchMedia('(min-width: 1200px)').matches) return;
+        var menu = e.target.parentElement.querySelector('.dropdown-menu'); if (!menu) return;
+        var b = box.getBoundingClientRect(), m = menu.getBoundingClientRect(), t = e.target.getBoundingClientRect();
+        if (m.bottom > b.bottom) box.scrollBy({ top: Math.min(m.bottom - b.bottom + 8, t.top - b.top - 8), behavior: 'smooth' });
+    });
 </script>
 <script>
     // the KPI tab bar scrolls sideways on small screens: bring the current tab into view
