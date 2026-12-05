@@ -327,6 +327,8 @@ public class AdminController : AppController
         else if (flow == Flows.Visit) Add(await _db.Visits.AsNoTracking().Where(e => e.Status == VisitStatus.Submitted).Select(e => e.CurrentStepId).ToListAsync());
         else Add(await _db.FoodRequests.AsNoTracking().Where(e => e.Status == FoodStatus.Submitted).Select(e => e.CurrentStepId).ToListAsync());
         ViewBag.Waiting = waiting;
+        var st = await _settings.AllAsync();
+        ViewBag.GeneralReminder = SettingsService.Int(st, flow == Flows.Visit ? "VisitReminderDays" : flow == Flows.Food ? "FoodReminderDays" : "ReminderWorkingDays");
         ViewBag.FlowCounts = await _db.ApprovalSteps.AsNoTracking().GroupBy(x => x.Flow).Select(g => new { g.Key, N = g.Count(x => x.Enabled) }).ToDictionaryAsync(x => x.Key, x => x.N);
         var ctx = await _chain.RoutingAsync();
         var deps = await _db.Departments.AsNoTracking().Where(d => d.Active).OrderBy(d => d.NameEn).ToListAsync();
@@ -334,6 +336,18 @@ public class AdminController : AppController
         // per active department: how many HODs it has (the flow page shows which ones have none)
         ViewBag.DeptHods = deps.Select(d => (d, ctx != null && ctx.HodsByDepartment.TryGetValue(d.Id, out var l) ? l.Count : 0)).ToList();
         return View(await _db.ApprovalSteps.AsNoTracking().Where(x => x.Flow == flow).OrderBy(x => x.Order).ThenBy(x => x.Id).ToListAsync());
+    }
+
+    /// <summary>The general reminder time (working days) of a request type; 0 = never.</summary>
+    [HttpPost]
+    public async Task<IActionResult> SaveReminder(string flow, int days)
+    {
+        flow = Flows.Normalize(flow);
+        var key = flow == Flows.Visit ? "VisitReminderDays" : flow == Flows.Food ? "FoodReminderDays" : "ReminderWorkingDays";
+        if (days is < 0 or > 60) { TempData["Error"] = "Reminder time must be between 0 and 60 working days."; return BackToFlow(flow); }
+        var cur = await _settings.AllAsync();
+        if (cur[key] != days.ToString()) { await _settings.SetAsync(key, days.ToString()); await _wf.Audit(Username, "SettingChanged", $"{key}: {cur[key]} -> {days}"); }
+        return BackToFlow(flow);
     }
 
     private IActionResult BackToFlow(string? flow) => RedirectToAction(nameof(ApprovalFlow), new { flow = Flows.Normalize(flow) });
@@ -388,7 +402,7 @@ public class AdminController : AppController
     }
 
     [HttpPost]
-    public async Task<IActionResult> SaveStep(int id, string? flow, string name, string? role, string? approvers, int required, string? notifyEmail)
+    public async Task<IActionResult> SaveStep(int id, string? flow, string? reminderDays, string name, string? role, string? approvers, int required, string? notifyEmail)
     {
         var enabled = Request.Form["enabled"].Contains("true");   // checkbox "true" (+ a hidden "false" so an unticked box still arrives)
         name = (name ?? "").Trim(); approvers = (approvers ?? "").Trim(); notifyEmail = (notifyEmail ?? "").Trim();
@@ -414,6 +428,7 @@ public class AdminController : AppController
         if (!enabled && step.Enabled && !await CanLeave(step)) return BackToFlow(step.Flow);
         step.Name = name; step.Role = string.IsNullOrEmpty(role) ? null : role; step.Approvers = approvers.Length == 0 ? null : approvers;
         step.ByDepartment = Request.Form["byDepartment"].Contains("true");
+        step.ReminderDays = int.TryParse((reminderDays ?? "").Trim(), out var rd) && rd is >= 0 and <= 60 ? rd : null;   // blank = the request type's general reminder time
         var fb = (string?)Request.Form["hodFallback"];
         step.HodFallback = fb is HodFallbackMode.AnyHod or HodFallbackMode.Admin or HodFallbackMode.SkipStep ? fb : null;   // empty = use the global rule
         step.RequiredApprovals = required; step.NotifyEmail = notifyEmail.Length == 0 ? null : notifyEmail; step.Enabled = enabled || id == 0;

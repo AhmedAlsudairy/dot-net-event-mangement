@@ -94,7 +94,7 @@ Public pages need no AD access. Rate limits per IP are in `Public:*`.
 - Evaluation question labels are editable in Settings (4 optional slots: presenter, content, venue, food); the overall rating is fixed.
 
 ## Approval flow
-There is a separate, configurable chain for **event requests**, **bus requests (visits)** and **food requests** (tabs on the same page); visits and food keep their previous rules until you start a custom chain.
+There is a separate, configurable chain for **event requests**, **bus requests (visits)** and **food requests** (tabs on the same page); visits and food keep their previous rules until you start a custom chain. Reminder times are set per request type and can be overridden per step.
 
 HOD steps can route **by department**: each department (managed at **Admin > Departments**) has its own HOD(s), and a request goes only to the HOD(s) of the requester's department, with a configurable fallback when a department has none.
 

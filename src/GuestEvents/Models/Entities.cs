@@ -94,6 +94,7 @@ public interface IFlowEntity
     string RequesterUsername { get; }
     int? CurrentStepId { get; set; }
     DateTime? StepStartedAt { get; set; }
+    DateTime? ReminderSentAt { get; set; }
 }
 
 /// <summary>One decision on a visit or a food request at an approval step (events keep theirs in Approvals).</summary>
@@ -132,6 +133,8 @@ public class ApprovalStep
     [StringLength(10)] public string? HodFallback { get; set; }
     /// <summary>Which request type this step belongs to: Event, Visit (bus) or Food. Each has its own chain.</summary>
     [StringLength(10)] public string Flow { get; set; } = Flows.Event;
+    /// <summary>Remind this step's people after this many working days. Null = the general reminder time of the request type; 0 = never remind at this step.</summary>
+    public int? ReminderDays { get; set; }
 }
 
 public class Approval
@@ -214,6 +217,7 @@ public class FoodRequest : IFlowEntity
     public int? DepartmentId { get; set; }
     public int? CurrentStepId { get; set; }
     public DateTime? StepStartedAt { get; set; }
+    public DateTime? ReminderSentAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
@@ -255,6 +259,7 @@ public class ExternalVisit : IFlowEntity
     /// <summary>The approval step a submitted visit waits at (only when Admin set up a Visit chain).</summary>
     public int? CurrentStepId { get; set; }
     public DateTime? StepStartedAt { get; set; }
+    public DateTime? ReminderSentAt { get; set; }
 
     /// <summary>The KPI (from the KPI dashboard) this visit helps, with a snapshot of its label.</summary>
     public int? KpiId { get; set; }

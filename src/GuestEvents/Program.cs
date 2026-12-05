@@ -240,7 +240,7 @@ public class TickService : BackgroundService
     {
         while (!ct.IsCancellationRequested)
         {
-            try { using var scope = _sp.CreateScope(); await scope.ServiceProvider.GetRequiredService<WorkflowService>().Tick(); }
+            try { using var scope = _sp.CreateScope(); await scope.ServiceProvider.GetRequiredService<WorkflowService>().Tick(); await scope.ServiceProvider.GetRequiredService<FlowService>().RemindAsync(); }
             catch (Exception ex) { _log.LogError(ex, "Tick failed"); }
             // once a day: delete log entries older than the retention period (Settings > Audit log)
             if (DateTime.UtcNow - _lastPurge > TimeSpan.FromHours(23))

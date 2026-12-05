@@ -102,3 +102,40 @@ public class FlowTests
         Assert.Equal(VisitStatus.Submitted, v.Status);
     }
 }
+
+public class ReminderTests
+{
+    static async Task<int> Reminders(TestApp a) => await a.Db.Notifications.CountAsync(n => n.Subject.StartsWith("Reminder"));
+
+    [Fact]
+    public async Task Visit_reminder_uses_the_general_time_and_can_be_turned_off_per_step()
+    {
+        using var a = new TestApp();
+        await a.Steps(Flows.Visit, ("HOD", Roles.Hod, false));
+        var v = await a.Visit("staff", null);
+        v.StepStartedAt = DateTime.UtcNow.AddDays(-10); v.ReminderSentAt = null; await a.Db.SaveChangesAsync();   // waited ~7 working days
+        var step = await a.Db.ApprovalSteps.FirstAsync(s => s.Flow == Flows.Visit);
+        step.ReminderDays = 0; await a.Db.SaveChangesAsync();                                                     // this step never reminds
+        await a.Flow.RemindAsync();
+        Assert.Null((await a.Db.Visits.AsNoTracking().FirstAsync()).ReminderSentAt);
+        step.ReminderDays = null; await a.Db.SaveChangesAsync();                                                  // general time (2 days) applies
+        await a.Flow.RemindAsync();
+        Assert.NotNull((await a.Db.Visits.AsNoTracking().FirstAsync()).ReminderSentAt);
+    }
+
+    [Fact]
+    public async Task Step_reminder_time_overrides_the_general_time()
+    {
+        using var a = new TestApp();
+        await a.Steps(Flows.Food, ("HOD", Roles.Hod, false));
+        var f = await a.Food("staff", null);
+        f.StepStartedAt = DateTime.UtcNow.AddDays(-4); await a.Db.SaveChangesAsync();                              // ~2-3 working days
+        (await a.Db.ApprovalSteps.FirstAsync(s => s.Flow == Flows.Food)).ReminderDays = 30; await a.Db.SaveChangesAsync();
+        await a.Flow.RemindAsync();
+        Assert.Null((await a.Db.FoodRequests.AsNoTracking().FirstAsync()).ReminderSentAt);                        // 30 days not reached
+        await a.Settings.SetAsync("FoodReminderDays", "0");
+        (await a.Db.ApprovalSteps.FirstAsync(s => s.Flow == Flows.Food)).ReminderDays = 1; await a.Db.SaveChangesAsync();
+        await a.Flow.RemindAsync();
+        Assert.NotNull((await a.Db.FoodRequests.AsNoTracking().FirstAsync()).ReminderSentAt);                     // own 1 day beats general 0 (off)
+    }
+}

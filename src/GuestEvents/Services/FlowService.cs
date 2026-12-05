@@ -61,7 +61,7 @@ public class FlowService
     {
         var first = (await _chain.StepsAsync(true, flow)).FirstOrDefault();
         if (first == null) return;
-        e.CurrentStepId = first.Id; e.StepStartedAt = DateTime.UtcNow;
+        e.CurrentStepId = first.Id; e.StepStartedAt = DateTime.UtcNow; e.ReminderSentAt = null;
         await _db.SaveChangesAsync();
         await EnterAsync(flow, e, first, null, null);
     }
@@ -88,7 +88,7 @@ public class FlowService
                 await CompleteAsync(flow, e, last.ApproverName);
                 return null;
             }
-            e.CurrentStepId = next.Id; e.StepStartedAt = DateTime.UtcNow;
+            e.CurrentStepId = next.Id; e.StepStartedAt = DateTime.UtcNow; e.ReminderSentAt = null;
             await _db.SaveChangesAsync();
             cur = next;
         }
@@ -108,6 +108,38 @@ public class FlowService
 
     private static string Describe(string flow, IFlowEntity e) => e is ExternalVisit v ? v.Name : e is FoodRequest f ? $"{f.EventRequest?.Name ?? "event " + f.EventRequestId} ({f.People} people)" : flow;
     private static string Link(string flow, IFlowEntity e) => flow == Flows.Visit ? $"/Visits/Details/{e.Id}" : "/Food";
+
+    /// <summary>
+    /// Called periodically: a visit or food request that has waited at its step longer than the step's reminder time (the step's own setting,
+    /// else the flow's general one; 0 = never) reminds that step's people once.
+    /// </summary>
+    public async Task RemindAsync()
+    {
+        var s = await _settings.AllAsync();
+        var ctx = await _chain.RoutingAsync();
+        var now = DateTime.Now;
+        foreach (var flow in new[] { Flows.Visit, Flows.Food })
+        {
+            var steps = await _chain.StepsAsync(true, flow);
+            if (steps.Count == 0) continue;
+            var general = SettingsService.Int(s, flow == Flows.Visit ? "VisitReminderDays" : "FoodReminderDays");
+            IEnumerable<IFlowEntity> open = flow == Flows.Visit
+                ? await _db.Visits.Where(v => v.Status == VisitStatus.Submitted && v.ReminderSentAt == null).ToListAsync()
+                : await _db.FoodRequests.Include(f => f.EventRequest).Where(f => f.Status == FoodStatus.Submitted && f.ReminderSentAt == null).ToListAsync();
+            foreach (var e in open)
+            {
+                var step = ApprovalChain.Current(e.CurrentStepId, steps);
+                var days = step?.ReminderDays ?? general;
+                var since = e.StepStartedAt ?? Since(e);
+                if (step == null || days <= 0 || WorkingDays.Between(since.ToLocalTime(), now) < days) continue;
+                e.ReminderSentAt = DateTime.UtcNow;
+                await _db.SaveChangesAsync();
+                var what = Describe(flow, e);
+                await _mail.SendAsync(null, WorkflowService.Recipients(e.DepartmentId, e.RequesterUsername, step, s, ctx), null, $"Reminder: pending approval ({step.Name}) - {what}",
+                    $"The {(flow == Flows.Food ? "food request" : "external visit")} \"{what}\" has been waiting at the step \"{step.Name}\" for {days} working day(s).\n{_wf.InternalBase}{Link(flow, e)}");
+            }
+        }
+    }
 
     /// <summary>One decision at the current step. A rejection ends the request; enough approvals move it on, and after the last step it is finished.</summary>
     public async Task<string?> DecideAsync(string flow, IFlowEntity e, ClaimsPrincipal u, string approverName, bool approve, string? comment)
@@ -131,7 +163,7 @@ public class FlowService
         if (given < step.RequiredApprovals) return null;
         var next = ApprovalChain.Next(step, steps);
         if (next == null) { await CompleteAsync(flow, e, approverName); return null; }
-        e.CurrentStepId = next.Id; e.StepStartedAt = DateTime.UtcNow;
+        e.CurrentStepId = next.Id; e.StepStartedAt = DateTime.UtcNow; e.ReminderSentAt = null;
         await _db.SaveChangesAsync();
         await EnterAsync(flow, e, next, approverName, ctx);
         return null;

@@ -55,6 +55,14 @@
     <div class="form-text mt-2">@L.T("A rejection at any step (a comment is required) sends the request back to the requester, who fixes it and sends it again from the first step.", "الرفض في أي خطوة (التعليق مطلوب) يعيد الطلب إلى مقدمه ليعدّله ويرسله من الخطوة الأولى.")</div>
 </div></div>
 
+<form method="post" asp-action="SaveReminder" class="card mb-3"><input type="hidden" name="flow" value="@flow" />
+    <div class="card-body d-flex flex-wrap gap-3 align-items-end">
+        <div><label class="form-label mb-0"><i class="bi bi-bell"></i> @L.T("Reminder after (working days)", "التذكير بعد (أيام عمل)")</label>
+            <input type="number" min="0" max="60" name="days" value="@((int)ViewBag.GeneralReminder)" class="form-control" style="max-width:140px" /></div>
+        <div class="small text-muted flex-fill" style="min-width:220px">@L.T("A request that waits this long at a step reminds that step's people once (Sunday to Thursday are working days). 0 = never. Each step below can use its own time.", "الطلب الذي ينتظر هذه المدة عند خطوة يذكّر أصحابها مرة واحدة (أيام العمل من الأحد إلى الخميس). 0 = بلا تذكير. ويمكن لكل خطوة أدناه استخدام مدتها الخاصة.")</div>
+        <button class="btn btn-outline-primary"><i class="bi bi-check2"></i> @L["Save"]</button>
+    </div></form>
+
 @foreach (var (s, i) in Model.Select((s, i) => (s, i)))
 {
     int w = waiting.GetValueOrDefault(s.Id);
@@ -100,6 +108,7 @@
                     else if (deptHods.Count == 0) { <div class="text-muted">@L.T("No departments yet: the rule above applies to everyone.", "لا توجد أقسام بعد: تُطبَّق القاعدة أعلاه على الجميع.")</div> }
                 </div>
             }
+            <div class="col-md-4"><label class="form-label small mb-0">@L.T("Remind after (working days)", "التذكير بعد (أيام عمل)")</label><input type="number" min="0" max="60" class="form-control form-control-sm" name="reminderDays" value="@s.ReminderDays" placeholder="@L.T("general", "العام"): @((int)ViewBag.GeneralReminder)" /><div class="form-text">@L.T("Empty = general time above, 0 = never remind at this step.", "فارغ = المدة العامة أعلاه، 0 = بلا تذكير عند هذه الخطوة.")</div></div>
             <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="byDepartment" value="true" id="bd@(s.Id)" @(s.ByDepartment ? "checked" : null) /><input type="hidden" name="byDepartment" value="false" /><label class="form-check-label" for="bd@(s.Id)">@L.T("Route by department: only the HOD(s) of the requester's department decide (set them in Admin > Departments)", "التوجيه حسب القسم: يقرّر فقط رئيس (رؤساء) قسم مقدم الطلب (يُحدَّدون في الإدارة > الأقسام)")</label></div></div>
             <div class="col-md-2 d-flex align-items-end"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="enabled" value="true" id="en@(s.Id)" @(s.Enabled ? "checked" : null) /><input type="hidden" name="enabled" value="false" /><label class="form-check-label" for="en@(s.Id)">@L.T("Active", "فعّالة")</label></div></div>
             <div class="col-md-2 d-flex align-items-end"><button class="btn btn-primary w-100"><i class="bi bi-check2"></i> @L["Save"]</button></div>

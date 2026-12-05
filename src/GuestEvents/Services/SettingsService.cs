@@ -54,6 +54,8 @@ public class SettingsService
         ["PasswordResetUrl"] = "",       // e.g. https://aka.ms/sspr or the company self-service portal; empty = only the "ask IT" form
         ["PasswordHelpEmail"] = "",      // IT helpdesk; empty = admin mailbox
         ["ReminderWorkingDays"] = "2",
+        ["VisitReminderDays"] = "2",     // working days before a visit waiting at a custom-chain step reminds its people (0 = never)
+        ["FoodReminderDays"] = "2",      // same for food requests
         ["CheckInOpenMinutesBefore"] = "30",
         ["CheckInCloseMinutesAfterEnd"] = "0",
         ["EvaluationOpenDays"] = "7",

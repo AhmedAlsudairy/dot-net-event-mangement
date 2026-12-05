@@ -224,12 +224,13 @@ public class WorkflowService
         {
             var step = ApprovalChain.Current(e, steps);
             var since = e.StepStartedAt ?? e.SubmittedAt;
-            if (step == null || since == null || WorkingDays.Between(since.Value.ToLocalTime(), now) < days) continue;
+            var stepDays = step?.ReminderDays ?? days;
+            if (step == null || since == null || step.ReminderDays == 0 || WorkingDays.Between(since.Value.ToLocalTime(), now) < stepDays) continue;
             e.ReminderSentAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
             var to = Recipients(e, step, s, ctx);
             await _mail.SendAsync(e.Id, to, null, $"Reminder: pending approval ({step.Name}) - {e.Name}",
-                $"The event request \"{e.Name}\" from {e.RequesterName} has been waiting at the step \"{step.Name}\" for {days} working day(s).\n{InternalBase}/Approvals");
+                $"The event request \"{e.Name}\" from {e.RequesterName} has been waiting at the step \"{step.Name}\" for {stepDays} working day(s).\n{InternalBase}/Approvals");
         }
 
         var utc = DateTime.UtcNow;
