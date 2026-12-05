@@ -21,6 +21,7 @@
     }
 
     <div class="card mb-3"><div class="card-header"><i class="bi bi-signpost-2"></i>@L.T("The visit", "الزيارة")</div><div class="card-body row g-3">
+        <partial name="_DepartmentSelect" model="Model.DepartmentId" />
         <div class="col-md-6"><label class="form-label req">@L.T("Visit name", "اسم الزيارة")</label><input class="form-control" asp-for="Name" required maxlength="200" /></div>
         <div class="col-md-6"><label class="form-label req">@L.T("Destination", "الوجهة")</label><input class="form-control" asp-for="Destination" required maxlength="200" /></div>
         <div class="col-12"><label class="form-label">@L.T("Destination address", "عنوان الوجهة")</label><input class="form-control" asp-for="DestinationAddress" maxlength="500" /></div>

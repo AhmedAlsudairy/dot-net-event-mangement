@@ -129,6 +129,7 @@ public class AccountController : AppController
             kpiEntity = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
                 HttpContext.RequestServices.GetRequiredService<Kpi.Dashboard.Web.Data.AppDbContext>().Entities.Where(e => e.IsActive).OrderBy(e => e.Id).Select(e => (int?)e.Id));
         Fails.TryRemove(Key(who), out _);
+        await HttpContext.RequestServices.GetRequiredService<DepartmentService>().NoteSeenAsync(u.Department);   // lets Admin map new AD department values
         var claims = new List<Claim>
         {
             new(ClaimTypes.Name, u.Username), new("display", u.DisplayName),

@@ -48,6 +48,8 @@ public class EventRequest
     public string RequesterUsername { get; set; } = "";
     public string RequesterName { get; set; } = "";
     public string? RequesterDepartment { get; set; }
+    /// <summary>The managed department the request belongs to (null = unresolved or older request). RequesterDepartment stays as a text snapshot.</summary>
+    public int? DepartmentId { get; set; }
     public string? RequesterEmail { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? SubmittedAt { get; set; }
@@ -91,6 +93,8 @@ public class ApprovalStep
     /// <summary>Extra address(es) told when a request arrives at this step. Emails in Approvers are always told too.</summary>
     [StringLength(500)] public string? NotifyEmail { get; set; }
     public bool Enabled { get; set; } = true;
+    /// <summary>For HOD steps: the request goes only to the HOD(s) of the requester's department (see DepartmentHod). Default true for steps whose role is HOD.</summary>
+    public bool ByDepartment { get; set; }
 }
 
 public class Approval
@@ -196,6 +200,8 @@ public class ExternalVisit
     public string RequesterUsername { get; set; } = "";
     public string RequesterName { get; set; } = "";
     public string? RequesterDepartment { get; set; }
+    /// <summary>The managed department the request belongs to (null = unresolved or older request). RequesterDepartment stays as a text snapshot.</summary>
+    public int? DepartmentId { get; set; }
     public string? RequesterEmail { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? SubmittedAt { get; set; }
@@ -284,4 +290,47 @@ public class AuditLog
     /// <summary>Same value for every entry written during one web request.</summary>
     [StringLength(40)] public string? CorrelationId { get; set; }
     public int? DurationMs { get; set; }
+}
+
+/// <summary>A department managed inside the app. Never hard-deleted once a request uses it: deactivate instead.</summary>
+public class Department
+{
+    public int Id { get; set; }
+    [Required, StringLength(150)] public string NameEn { get; set; } = "";
+    [Required, StringLength(150)] public string NameAr { get; set; } = "";
+    /// <summary>Short unique code, e.g. IT.</summary>
+    [Required, StringLength(30)] public string Code { get; set; } = "";
+    public bool Active { get; set; } = true;
+    /// <summary>Semicolon or new-line separated values of the AD "department" attribute that map to this department.</summary>
+    [StringLength(2000)] public string? AdAliases { get; set; }
+}
+
+/// <summary>A person who approves HOD steps for one department.</summary>
+public class DepartmentHod
+{
+    public int Id { get; set; }
+    public int DepartmentId { get; set; }
+    [Required, StringLength(100)] public string Username { get; set; } = "";
+    [StringLength(200)] public string? Email { get; set; }
+    [StringLength(200)] public string? DisplayName { get; set; }
+    [StringLength(100)] public string AssignedBy { get; set; } = "";
+    public DateTime AssignedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>Admin override: this person belongs to this department whatever AD says.</summary>
+public class UserDepartment
+{
+    public int Id { get; set; }
+    [Required, StringLength(100)] public string Username { get; set; } = "";
+    public int DepartmentId { get; set; }
+    [StringLength(100)] public string AssignedBy { get; set; } = "";
+    public DateTime AssignedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>A department value seen at sign-in (used to suggest aliases for unmapped AD values).</summary>
+public class SeenAdDepartment
+{
+    public int Id { get; set; }
+    [Required, StringLength(300)] public string Value { get; set; } = "";
+    public DateTime LastSeen { get; set; } = DateTime.UtcNow;
 }

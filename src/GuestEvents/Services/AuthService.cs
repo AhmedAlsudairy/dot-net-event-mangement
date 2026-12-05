@@ -470,6 +470,8 @@ public class DevAuthService : IAuthService
     {
         ["staff"] = new("staff", "Sara Staff", "staff@example.com", "Marketing", new() { Roles.Staff }),
         ["hod"] = new("hod", "Hamad HOD", "hod@example.com", "Management", new() { Roles.Hod }),
+        ["staff2"] = new("staff2", "Salim Staff (Operations)", "staff2@example.com", "Operations", new() { Roles.Staff }),
+        ["hod2"] = new("hod2", "Huda HOD (Operations)", "hod2@example.com", "Operations", new() { Roles.Hod }),
         ["dean"] = new("dean", "Dina Dean", "dean@example.com", "Deanship", new() { Roles.Dean }),
         ["media"] = new("media", "Mona Media", "media@example.com", "Media", new() { Roles.Media }),
         ["research"] = new("research", "Rana Research", "research@example.com", "Research", new() { Roles.Research }),

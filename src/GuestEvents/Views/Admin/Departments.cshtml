@@ -1,0 +1,108 @@
+@{
+    ViewData["Title"] = L.T("Departments", "الأقسام");
+    var deps = (List<Department>)ViewBag.Deps;
+    var hods = (List<DepartmentHod>)ViewBag.Hods;
+    var overrides = (List<UserDepartment>)ViewBag.Overrides;
+    var unmapped = (List<(string Value, int Count)>)ViewBag.Unmapped;
+    var used = (HashSet<int>)ViewBag.Used;
+    var st = (Dictionary<string, string>)ViewBag.Settings;
+    var activeDeps = deps.Where(d => d.Active).ToList();
+    string Nm(Department d) => L.IsAr ? d.NameAr : d.NameEn;
+}
+<div class="page-head"><div><h3>@ViewData["Title"]</h3>
+    <div class="sub">@L.T("Departments are managed here, not read raw from Active Directory. Each has its own HOD(s) who approve the requests of that department.", "تُدار الأقسام هنا ولا تؤخذ مباشرة من Active Directory. لكل قسم رئيس (أو أكثر) يعتمد طلبات قسمه.")</div></div></div>
+@if (TempData["Error"] != null) { <div class="alert alert-danger"><i class="bi bi-exclamation-triangle"></i> @L[(string)TempData["Error"]!]</div> }
+@if (TempData["Saved"] != null) { <div class="alert alert-success py-2"><i class="bi bi-check-circle"></i> @L["Saved"]</div> }
+
+<div class="card mb-3"><div class="card-header"><i class="bi bi-sliders"></i>@L.T("Routing rules", "قواعد التوجيه")</div><div class="card-body">
+    <form method="post" asp-action="DeptSettings" class="row g-3 align-items-end">
+        <div class="col-md-5"><label class="form-label">@L.T("When a department has no HOD", "عندما لا يكون للقسم رئيس")</label>
+            <select name="hodFallback" class="form-select">
+                <option value="AnyHod" selected="@(st["HodFallback"] == "AnyHod")">@L.T("Any HOD may decide (same as before)", "يقرّر أي رئيس قسم (كما كان)")</option>
+                <option value="Admin" selected="@(st["HodFallback"] == "Admin")">@L.T("Only Admin decides", "يقرّر المدير فقط")</option>
+                <option value="SkipStep" selected="@(st["HodFallback"] == "SkipStep")">@L.T("Skip the HOD step (audited)", "تخطي خطوة رئيس القسم (مع تسجيل)")</option>
+            </select></div>
+        <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="canChoose" value="true" id="cc" @(st["RequesterCanChooseDepartment"] == "true" ? "checked" : null) /><input type="hidden" name="canChoose" value="false" /><label class="form-check-label" for="cc">@L.T("Requesters choose the department on the form", "يختار مقدم الطلب القسم في النموذج")</label></div></div>
+        <div class="col-md-3"><button class="btn btn-primary w-100"><i class="bi bi-check2"></i> @L["Save"]</button></div>
+    </form>
+    <div class="form-text mt-2">@L.T("The HOD step of the approval flow must have \"Route by department\" ticked (Admin > Approval flow). A request is routed by the department saved on it when it was created.", "يجب تفعيل \"التوجيه حسب القسم\" في خطوة رئيس القسم (الإدارة > مسار الموافقات). يُوجَّه الطلب حسب القسم المحفوظ عليه عند إنشائه.")</div>
+</div></div>
+
+@if (unmapped.Count > 0)
+{
+    <div class="card mb-3 border-warning"><div class="card-header"><i class="bi bi-question-diamond"></i>@L.T("Unmapped AD department values", "قيم أقسام AD غير المربوطة")<span class="badge bg-warning text-dark ms-2">@L.Num(unmapped.Count)</span></div><div class="card-body">
+        <div class="small text-muted mb-2">@L.T("These values were found on requests or at sign-in but match no department. Requesters with them have no department until you map them (or let them choose, or set a user override below).", "وُجدت هذه القيم في الطلبات أو عند الدخول ولا تطابق أي قسم. لن يكون لأصحابها قسم حتى تربطها (أو تسمح لهم بالاختيار أو تضبط تخصيصاً للمستخدم أدناه).")</div>
+        @foreach (var (val, cnt) in unmapped)
+        {
+            <form method="post" asp-action="DeptAlias" class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                <input type="hidden" name="value" value="@val" />
+                <span class="badge bg-light text-dark border fs-6" dir="auto">@val</span><span class="text-muted small">@(cnt > 0 ? L.Num(cnt) + " " + L.T("request(s)", "طلب") : L.T("seen at sign-in", "ظهر عند الدخول"))</span>
+                <select name="id" class="form-select form-select-sm w-auto" required @(activeDeps.Count == 0 ? "disabled" : null)><option value="">@L.T("Add as alias to...", "إضافة كاسم بديل إلى...")</option>@foreach (var d in deps) { <option value="@d.Id">@Nm(d) (@d.Code)</option> }</select>
+                <button class="btn btn-sm btn-outline-primary" @(activeDeps.Count == 0 ? "disabled" : null)><i class="bi bi-link-45deg"></i> @L.T("Add", "إضافة")</button>
+            </form>
+        }
+    </div></div>
+}
+
+<div class="card mb-3"><div class="card-header"><i class="bi bi-buildings"></i>@L.T("Departments", "الأقسام")</div><div class="card-body">
+    @foreach (var d in deps)
+    {
+        var dh = hods.Where(h => h.DepartmentId == d.Id).ToList();
+        <div class="border rounded p-3 mb-3 @(d.Active ? "" : "opacity-75")">
+            <form method="post" asp-action="DeptSave" class="row g-2">
+                <input type="hidden" name="id" value="@d.Id" />
+                <div class="col-md-4"><label class="form-label small mb-0">@L.T("Name (English)", "الاسم (إنجليزي)")</label><input class="form-control" name="nameEn" value="@d.NameEn" maxlength="150" required /></div>
+                <div class="col-md-4"><label class="form-label small mb-0">@L.T("Name (Arabic)", "الاسم (عربي)")</label><input class="form-control" name="nameAr" value="@d.NameAr" maxlength="150" required dir="rtl" /></div>
+                <div class="col-md-2"><label class="form-label small mb-0">@L.T("Code", "الرمز")</label><input class="form-control" name="code" value="@d.Code" maxlength="30" required /></div>
+                <div class="col-md-2 d-flex align-items-end"><span class="badge @(d.Active ? "bg-success" : "bg-secondary")">@(d.Active ? L.T("Active", "فعّال") : L.T("Inactive", "غير فعّال"))</span></div>
+                <div class="col-12"><label class="form-label small mb-0">@L.T("AD values that belong here (separate with ;)", "قيم AD التابعة لهذا القسم (افصل بـ ;)")</label><input class="form-control" name="aliases" value="@d.AdAliases" maxlength="2000" placeholder="Information Technology; IT Dept" dir="auto" /></div>
+                <div class="col-12 d-flex gap-2 flex-wrap"><button class="btn btn-sm btn-primary"><i class="bi bi-check2"></i> @L["Save"]</button></div>
+            </form>
+            <div class="d-flex gap-2 mt-2">
+                <form method="post" asp-action="DeptActive"><input type="hidden" name="id" value="@d.Id" /><input type="hidden" name="active" value="@((!d.Active).ToString().ToLower())" /><button class="btn btn-sm btn-outline-secondary">@(d.Active ? L.T("Deactivate", "تعطيل") : L.T("Activate", "تفعيل"))</button></form>
+                @if (!used.Contains(d.Id) && dh.Count == 0)
+                {
+                    <form method="post" asp-action="DeptDelete" onsubmit="return confirm('@L.T("Delete this department?", "حذف هذا القسم؟")')"><input type="hidden" name="id" value="@d.Id" /><button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form>
+                }
+            </div>
+            <div class="mt-3"><div class="fw-semibold small mb-1"><i class="bi bi-person-badge"></i> @L.T("HOD(s) of this department", "رئيس (رؤساء) القسم")</div>
+                @if (dh.Count == 0) { <div class="text-muted small mb-1">@L.T("None yet: the fallback rule above applies.", "لا يوجد بعد: تُطبَّق قاعدة الاحتياط أعلاه.")</div> }
+                @foreach (var h in dh)
+                {
+                    <form method="post" asp-action="DeptRemoveHod" class="d-inline-flex align-items-center gap-1 border rounded px-2 py-1 me-1 mb-1">
+                        <input type="hidden" name="id" value="@h.Id" /><span dir="auto">@(string.IsNullOrWhiteSpace(h.DisplayName) ? h.Username : h.DisplayName) <span class="text-muted small">@h.Username @h.Email</span></span>
+                        <button class="btn btn-sm btn-link text-danger p-0 ms-1" title="@L.T("Remove", "إزالة")"><i class="bi bi-x-lg"></i></button>
+                    </form>
+                }
+                <form method="post" asp-action="DeptAddHod" class="d-flex gap-2 mt-1"><input type="hidden" name="departmentId" value="@d.Id" />
+                    <input class="form-control form-control-sm" name="login" placeholder="@L.T("Username or email", "اسم المستخدم أو البريد")" maxlength="200" required />
+                    <button class="btn btn-sm btn-outline-primary text-nowrap"><i class="bi bi-plus-lg"></i> @L.T("Add HOD", "إضافة رئيس")</button></form>
+            </div>
+        </div>
+    }
+    <form method="post" asp-action="DeptSave" class="row g-2 border rounded p-3 bg-body-tertiary">
+        <input type="hidden" name="id" value="0" />
+        <div class="col-12 fw-semibold small"><i class="bi bi-plus-circle"></i> @L.T("Add a department", "إضافة قسم")</div>
+        <div class="col-md-4"><input class="form-control" name="nameEn" maxlength="150" required placeholder="@L.T("Name (English)", "الاسم (إنجليزي)")" /></div>
+        <div class="col-md-4"><input class="form-control" name="nameAr" maxlength="150" required dir="rtl" placeholder="@L.T("Name (Arabic)", "الاسم (عربي)")" /></div>
+        <div class="col-md-2"><input class="form-control" name="code" maxlength="30" required placeholder="@L.T("Code", "الرمز")" /></div>
+        <div class="col-md-2"><button class="btn btn-primary w-100"><i class="bi bi-plus-lg"></i> @L.T("Add", "إضافة")</button></div>
+        <div class="col-12"><input class="form-control" name="aliases" maxlength="2000" dir="auto" placeholder="@L.T("AD values that belong here (separate with ;)", "قيم AD التابعة لهذا القسم (افصل بـ ;)")" /></div>
+    </form>
+</div></div>
+
+<div class="card mb-3"><div class="card-header"><i class="bi bi-person-gear"></i>@L.T("User department overrides", "تخصيص قسم مستخدم")</div><div class="card-body">
+    <div class="small text-muted mb-2">@L.T("Puts a person in a department whatever AD says (for example when their AD value is empty or wrong). It wins over the AD value.", "يضع الشخص في قسم بغض النظر عمّا يقوله AD (مثلاً عندما تكون قيمته فارغة أو خاطئة). وهو يتفوق على قيمة AD.")</div>
+    @foreach (var o in overrides)
+    {
+        var od = deps.FirstOrDefault(d => d.Id == o.DepartmentId);
+        <form method="post" asp-action="UserDeptRemove" class="d-flex gap-2 align-items-center mb-1"><input type="hidden" name="id" value="@o.Id" />
+            <span class="fw-semibold">@o.Username</span> <i class="bi bi-arrow-right"></i> <span>@(od == null ? "?" : Nm(od))</span> <span class="text-muted small">@L.T("by", "بواسطة") @o.AssignedBy</span>
+            <button class="btn btn-sm btn-link text-danger p-0" title="@L.T("Remove", "إزالة")"><i class="bi bi-x-lg"></i></button></form>
+    }
+    <form method="post" asp-action="UserDeptSet" class="row g-2 mt-1">
+        <div class="col-md-5"><input class="form-control" name="username" maxlength="100" required placeholder="@L.T("Username", "اسم المستخدم")" /></div>
+        <div class="col-md-5"><select name="departmentId" class="form-select" required><option value="">@L["ChooseDept"]</option>@foreach (var d in activeDeps) { <option value="@d.Id">@Nm(d)</option> }</select></div>
+        <div class="col-md-2"><button class="btn btn-primary w-100"><i class="bi bi-check2"></i> @L["Save"]</button></div>
+    </form>
+</div></div>

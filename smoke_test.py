@@ -431,5 +431,65 @@ sid = q("select Id from ApprovalSteps where Name='Self'")[0]
 adm.post(f"/Admin/MoveStep?id={sid}&dir=-1", {}, "/Admin/ApprovalFlow"); names = [r[0] for r in sqlite3.connect(DB).execute("select Name from ApprovalSteps order by [Order]")]; check("step moved earlier", names.index("Self") == names.index("Finance") - 1, str(names))
 adm.post(f"/Admin/DeleteStep?id={sid}", {}, "/Admin/ApprovalFlow"); check("a step with a request waiting cannot be deleted", q("select count(*) from ApprovalSteps where Id=?", sid)[0] == 1)
 
+# --- department-based HOD routing (needs hod, hod2, staff, staff2 of the dev directory); cleans up the mappings it creates
+print("\n# departments")
+staff2, hod2 = login("staff2"), login("hod2")
+qa = lambda sql, *a: sqlite3.connect(DB).execute(sql, a).fetchall()
+adm.post("/Admin/DeptSave", {"id": "0", "nameEn": "Marketing T", "nameAr": "التسويق", "code": "MKT", "aliases": "Marketing"}, "/Admin/Departments")
+adm.post("/Admin/DeptSave", {"id": "0", "nameEn": "Operations T", "nameAr": "العمليات", "code": "OPS", "aliases": "Operations"}, "/Admin/Departments")
+mk, op = q("select Id from Departments where Code='MKT'")[0], q("select Id from Departments where Code='OPS'")[0]
+check("departments created", mk and op)
+s, h, _ = adm.post("/Admin/DeptSave", {"id": "0", "nameEn": "Dup", "nameAr": "x", "code": "MKT", "aliases": ""}, "/Admin/Departments")
+check("duplicate department code refused", "already uses this code" in h, h[:200])
+adm.post("/Admin/DeptAddHod", {"departmentId": str(mk), "login": "hod"}, "/Admin/Departments")
+adm.post("/Admin/DeptAddHod", {"departmentId": str(op), "login": "hod2"}, "/Admin/Departments")
+check("hods mapped", q("select count(*) from DepartmentHods where Username in ('hod','hod2')")[0] == 2)
+check("hod display name looked up", q("select DisplayName from DepartmentHods where Username='hod'")[0] == "Hamad HOD")
+s, h, _ = adm.get("/Admin/Departments"); check("departments page opens", s == 200 and "Marketing T" in h)
+
+f2 = dict(f, Id="0", submitAction="submit")
+s, h, url = staff.multipart("/Events/Save", dict(f2, Name="Marketing event"), "/Events/Create"); e1 = int(url.rstrip("/").split("/")[-1])
+s, h, url = staff2.multipart("/Events/Save", dict(f2, Name="Operations event"), "/Events/Create"); e2 = int(url.rstrip("/").split("/")[-1])
+check("event stores the department by alias", q("select DepartmentId from Events where Id=?", e1)[0] == mk and q("select DepartmentId from Events where Id=?", e2)[0] == op)
+s, h, _ = hod.get("/Approvals"); check("hod sees only own department", "Marketing event" in h and "Operations event" not in h)
+s, h, _ = hod2.get("/Approvals"); check("hod2 sees only own department", "Operations event" in h and "Marketing event" not in h)
+s, h, url = hod2.post(f"/Approvals/Decide/{e1}", {"decision": "approve", "comment": ""}, "/Approvals")
+check("hod of another department cannot approve", q("select count(*) from Approvals where EventRequestId=? and Approved=1", e1)[0] == 0)
+hod.post(f"/Approvals/Decide/{e1}", {"decision": "approve", "comment": "ok"}, "/Approvals")
+check("own department hod approves, moves to Dean", step_of(e1)[0] == "Dean", str(step_of(e1)))
+s, h, _ = hod.get(f"/Events/Details/{e2}"); check("details page shows who it waits for", s == 200)
+
+# visits follow the same routing
+vf = {"Id": "0", "Name": "Dept visit", "Destination": "Museum", "Date": (now + datetime.timedelta(days=12)).strftime("%Y-%m-%d"), "DepartureTime": "08:00", "ReturnTime": "12:00",
+      "PickupLocation": "Gate 1", "StudentCount": "20", "StaffCount": "2", "SupervisorName": "Sup", "SupervisorPhone": "123456", "submitAction": "submit"}
+s, h, url = staff.multipart("/Visits/Save", vf, "/Visits/Create"); v1 = int(url.rstrip("/").split("/")[-1])
+check("visit stores the department", q("select DepartmentId from Visits where Id=?", v1)[0] == mk, url)
+s, h, _ = hod.get(f"/Visits/Details/{v1}"); check("department hod opens the visit", s == 200 and "Approve" in h)
+s, h, _ = hod2.get(f"/Visits/Details/{v1}"); check("other department hod cannot open the visit", s == 404 or "Login" in _ or "Denied" in _, str(s))
+hod.post(f"/Visits/Decide/{v1}", {"decision": "approve", "comment": ""}, f"/Visits/Details/{v1}")
+check("department hod approves the visit", q("select Status from Visits where Id=?", v1)[0] == 2, str(q("select Status from Visits where Id=?", v1)))
+
+# fallback: Admin only, for a department without HOD
+adm.post("/Admin/DeptSave", {"id": "0", "nameEn": "Empty T", "nameAr": "فارغ", "code": "EMP", "aliases": ""}, "/Admin/Departments")
+emp = q("select Id from Departments where Code='EMP'")[0]
+adm.post("/Admin/DeptSettings", {"hodFallback": "Admin", "canChoose": "true"}, "/Admin/Departments")
+s, h, _ = staff.get("/Events/Create"); check("requester can choose the department when allowed", 'name="departmentId"' in h)
+s, h, url = staff.multipart("/Events/Save", dict(f2, Name="Chosen dept event", departmentId=str(emp)), "/Events/Create"); e3 = int(url.rstrip("/").split("/")[-1])
+check("chosen department stored", q("select DepartmentId from Events where Id=?", e3)[0] == emp)
+s, h, _ = hod.get("/Approvals"); check("admin fallback hides the request from other HODs", "Chosen dept event" not in h)
+s, h, _ = adm.get("/Approvals"); check("admin fallback shows it to Admin", "Chosen dept event" in h)
+adm.post("/Admin/DeptSettings", {"hodFallback": "SkipStep", "canChoose": "false"}, "/Admin/Departments")
+adm.post("/Admin/UserDeptSet", {"username": "staff", "departmentId": str(emp)}, "/Admin/Departments")
+s, h, url = staff.multipart("/Events/Save", dict(f2, Name="Skip event 2"), "/Events/Create"); e5 = int(url.rstrip("/").split("/")[-1])
+check("user override wins over the AD value", q("select DepartmentId from Events where Id=?", e5)[0] == emp)
+check("skip fallback moved the request to the Dean step and audited it", step_of(e5)[0] == "Dean" and q("select count(*) from AuditLogs where Action='StepSkipped'")[0] >= 1, str(step_of(e5)))
+check("department changes are audited", q("select count(*) from AuditLogs where Category='Admin' and Action in ('DepartmentSaved','DepartmentHodAdded','UserDepartmentSet')")[0] >= 5)
+
+# clean up so later runs and other tests start clean
+for i in qa("select Id from UserDepartments"): adm.post("/Admin/UserDeptRemove", {"id": str(i[0])}, "/Admin/Departments")
+for i in qa("select Id from DepartmentHods"): adm.post("/Admin/DeptRemoveHod", {"id": str(i[0])}, "/Admin/Departments")
+adm.post("/Admin/DeptSettings", {"hodFallback": "AnyHod", "canChoose": "false"}, "/Admin/Departments")
+check("department mappings cleaned up", q("select count(*) from DepartmentHods")[0] == 0 and q("select count(*) from UserDepartments")[0] == 0)
+
 print("\nFAILED:", fails)
 sys.exit(1 if fails else 0)

@@ -57,6 +57,7 @@ flowchart TD
         A4["Settings<br/>/Admin/Settings (+ logo)"]
         A9["Appearance<br/>/Admin/Appearance"]
         A10["Approval flow<br/>/Admin/ApprovalFlow"]
+        A11["Departments and HODs<br/>/Admin/Departments"]
         A5["Access and roles<br/>/Admin/RolesPage"]
         A6["LDAP and email<br/>/Admin/Connections"]
         A7["Audit log<br/>/Admin/Audit"]
@@ -70,7 +71,7 @@ flowchart TD
 
 Top bar: **Home** · **My events** · **External visits** · **Research** (archive for the research in-charge and Admin) · **KPIs** · **Approvals** · **Admin** menu · the yellow **New request** button · Help · language · user menu (My access, Light / Dark / Auto, Text size, Sign out).
 
-Admin menu: **Reports & Excel, Food request, Settings, Appearance, Approval flow, Access & roles, LDAP & Email, KPI entities, Import KPIs (Excel), Audit log, Notifications.**
+Admin menu: **Reports & Excel, Food request, Settings, Appearance, Approval flow, Departments, Access & roles, LDAP & Email, KPI entities, Import KPIs (Excel), Audit log, Notifications.**
 
 | Menu item | Staff | HOD / Dean | Media | Research in-charge | KPI roles | Admin |
 |---|---|---|---|---|---|---|
@@ -135,6 +136,7 @@ Visit approvers and bus coordinators are chosen in **Settings > External visits 
 | `/Admin/Settings`, `/Admin/UploadLogo`, `/Admin/RemoveLogo` | Settings tabs (Name, Recipients, External visits, Research, Sign-in help, Approval and check-in, QR and public page, Event image, Evaluation, Email templates, Audit log, Display) and the logo card |
 | `/Admin/Appearance`, `/Admin/AppearanceCss`, `/Admin/UploadFont`, `/Admin/DeleteFont` | Colours and ready-made themes, light / dark mode, corners, fonts (built-in or imported) and text size, with a live preview |
 | `/Admin/ApprovalFlow` | The approval chain: steps, order, who decides, approvals needed, extra email, on/off |
+| `/Admin/Departments` | Departments (names, codes, AD aliases), unmapped AD values, HODs per department, user overrides, the no-HOD fallback rule and the "requesters choose" switch |
 | `/Admin/RolesPage` | Access and roles: a card per role (who has it, events side, KPI permissions), add or remove people, department for the KPI officer, KPI role comparison |
 | `/Admin/Connections` | LDAP and email: defaults, tests, fetch groups, members, per-role preview, direct assignment |
 | `/Admin/Audit`, `/Admin/AuditExport`, `/Admin/AuditPurge` | Audit log: summary, filters, detail view, CSV / Excel export, clean-up |

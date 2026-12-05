@@ -1,0 +1,22 @@
+@* Department on a create/edit form: a dropdown when the person may choose (setting) or no department was found for them; otherwise a read-only note. Model = current DepartmentId. *@
+@model int?
+@{
+    var c = ViewBag.DeptChoice as GuestEvents.Services.DepartmentService.FormChoice;
+    string Nm(GuestEvents.Models.Department d) => L.IsAr ? d.NameAr : d.NameEn;
+}
+@if (c != null && c.Show)
+{
+    var sel = Model ?? c.Resolved?.Id;
+    <div class="col-md-6">
+        <label class="form-label req">@L["Department"]</label>
+        <select name="departmentId" class="form-select" required>
+            <option value="">@L["ChooseDept"]</option>
+            @foreach (var d in c.Options) { <option value="@d.Id" selected="@(sel == d.Id)">@Nm(d)</option> }
+        </select>
+        @if (c.Resolved == null) { <div class="form-text">@L["DeptNotFound"]</div> }
+    </div>
+}
+else if (c?.Resolved != null)
+{
+    <div class="col-md-6"><label class="form-label">@L["Department"]</label><div class="form-control-plaintext"><i class="bi bi-diagram-3 text-muted"></i> @Nm(c.Resolved)</div></div>
+}

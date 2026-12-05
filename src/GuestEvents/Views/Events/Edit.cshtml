@@ -23,6 +23,7 @@
     }
 
     <div class="card mb-3"><div class="card-header"><i class="bi bi-calendar2-event"></i>@L["SecEvent"]</div><div class="card-body row g-3">
+        <partial name="_DepartmentSelect" model="Model.DepartmentId" />
         <div class="col-md-8"><label class="form-label req">@L["Name"]</label><input class="form-control" asp-for="Name" required maxlength="200" /></div>
         <div class="col-md-4"><label class="form-label">@L["Type"]</label>
             <select class="form-select" asp-for="Type">

@@ -89,4 +89,6 @@ Public pages need no AD access. Rate limits per IP are in `Public:*`.
 - Evaluation question labels are editable in Settings (4 optional slots: presenter, content, venue, food); the overall rating is fixed.
 
 ## Approval flow
+HOD steps can route **by department**: each department (managed at **Admin > Departments**) has its own HOD(s), and a request goes only to the HOD(s) of the requester's department, with a configurable fallback when a department has none.
+
 Admins decide who approves an event, in which order and how many approvals each step needs at **Admin > Approval flow** (default: HOD, then Dean). See the [user guide](docs/USER-GUIDE.md#approval-flow-who-approves-events).

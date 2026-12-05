@@ -18,41 +18,58 @@ public class VisitsController : AppController
     private readonly MailService _mail;
     private readonly SettingsService _settings;
     private readonly WorkflowService _wf;
+    private readonly DepartmentService _dept;
+    private readonly ApprovalChain _chain;
     private readonly KpiPicker _kpi;
-    public VisitsController(AppDb db, MailService mail, SettingsService settings, WorkflowService wf, KpiPicker kpi) { _kpi = kpi; _db = db; _mail = mail; _settings = settings; _wf = wf; }
+    public VisitsController(AppDb db, MailService mail, SettingsService settings, WorkflowService wf, KpiPicker kpi, DepartmentService dept, ApprovalChain chain) { _dept = dept; _chain = chain; _kpi = kpi; _db = db; _mail = mail; _settings = settings; _wf = wf; }
 
     public async Task<IActionResult> Index()
     {
         var s = await _settings.AllAsync();
-        var q = _db.Visits.AsNoTracking().AsQueryable();
-        if (!SeesAll(s)) q = q.Where(v => v.RequesterUsername == Username);
-        else q = q.Where(v => v.Status != VisitStatus.Draft || v.RequesterUsername == Username);
-        return View(await q.OrderByDescending(v => v.Date).ToListAsync());
+        var ctx = await _chain.RoutingAsync();
+        var all = await _db.Visits.AsNoTracking().Where(v => v.Status != VisitStatus.Draft || v.RequesterUsername == Username).OrderByDescending(v => v.Date).ToListAsync();
+        return View(all.Where(v => CanSee(s, ctx, v)).ToList());
     }
+
+    /// <summary>Own visits; Admin and bus coordinators see every submitted one; deciders see the submitted visits they may decide (their department's, or all when no department routing applies).</summary>
+    private bool CanSee(Dictionary<string, string> s, RoutingContext? ctx, ExternalVisit v) =>
+        v.RequesterUsername == Username || (v.Status != VisitStatus.Draft &&
+            (IsAdmin || SettingsService.IsVisitBusUser(s, User) || HodRouting.CanDecideVisit(s, ctx, v.DepartmentId, v.RequesterUsername, User)));
 
     public async Task<IActionResult> Details(int id)
     {
         var s = await _settings.AllAsync();
         var v = await _db.Visits.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
-        if (v == null || !(v.RequesterUsername == Username || (SeesAll(s) && v.Status != VisitStatus.Draft) || IsAdmin)) return NotFound();
-        ViewBag.CanDecide = v.Status == VisitStatus.Submitted && SettingsService.IsVisitApprover(s, User);
+        var ctx = await _chain.RoutingAsync();
+        if (v == null || !CanSee(s, ctx, v)) return NotFound();
+        ViewBag.Routing = ctx;
+        ViewBag.CanDecide = v.Status == VisitStatus.Submitted && HodRouting.CanDecideVisit(s, ctx, v.DepartmentId, v.RequesterUsername, User);
         ViewBag.CanConfirm = v.Status == VisitStatus.Approved && SettingsService.IsVisitBusUser(s, User);
         return View(v);
     }
 
     [Authorize(Policy = "Requester")]
-    public IActionResult Create() => View("Edit", new ExternalVisit { Date = DateTime.Today.AddDays(7) });
+    public async Task<IActionResult> Create() { await PutChoice(); return View("Edit", new ExternalVisit { Date = DateTime.Today.AddDays(7) }); }
+
+    /// <summary>Gives the form the department choice (dropdown or the resolved department).</summary>
+    private async Task<DepartmentService.FormChoice> PutChoice()
+    {
+        var c = await _dept.FormChoiceAsync(User, await _settings.AllAsync());
+        ViewBag.DeptChoice = c;
+        return c;
+    }
 
     [Authorize(Policy = "Requester")]
     public async Task<IActionResult> Edit(int id)
     {
         var v = await _db.Visits.FindAsync(id);
         if (v == null || !CanEdit(v)) return NotFound();
+        await PutChoice();
         return View(v);
     }
 
     [Authorize(Policy = "Requester"), HttpPost]
-    public async Task<IActionResult> Save(ExternalVisit m, string submitAction)
+    public async Task<IActionResult> Save(ExternalVisit m, string submitAction, int? departmentId)
     {
         ExternalVisit v;
         if (m.Id == 0)
@@ -68,7 +85,12 @@ public class VisitsController : AppController
         ModelState.Remove("submitAction");
         if (m.ReturnTime <= m.DepartureTime) ModelState.AddModelError(nameof(m.ReturnTime), "Return time must be after departure time.");
         if (submitAction == "submit") await CheckNotice(m);
+        var choice = await PutChoice();
+        var deptId = DepartmentService.Pick(choice, departmentId, m.Id == 0 ? null : v.DepartmentId);
+        if (choice.Show && deptId == null) ModelState.AddModelError("departmentId", "Choose the department.");
         if (!ModelState.IsValid) { if (m.Id == 0) _db.Entry(v).State = EntityState.Detached; return View("Edit", m); }
+        v.DepartmentId = deptId;
+        if (deptId != null && string.IsNullOrWhiteSpace(v.RequesterDepartment)) v.RequesterDepartment = choice.Options.FirstOrDefault(d => d.Id == deptId)?.NameEn;
 
         v.Name = m.Name; v.Destination = m.Destination; v.DestinationAddress = m.DestinationAddress; v.Purpose = m.Purpose;
         v.Date = m.Date.Date; v.DepartureTime = m.DepartureTime; v.ReturnTime = m.ReturnTime; v.PickupLocation = m.PickupLocation;
@@ -86,6 +108,7 @@ public class VisitsController : AppController
     {
         var v = await _db.Visits.FindAsync(id);
         if (v == null || !CanEdit(v)) return NotFound();
+        if (v.DepartmentId == null && await _dept.ResolveAsync(User) is { } rd) { v.DepartmentId = rd.Id; await _db.SaveChangesAsync(); }
         await CheckNotice(v);
         if (!ModelState.IsValid) { TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(x => x.Errors).Select(e => e.ErrorMessage)); return RedirectToAction(nameof(Details), new { id }); }
         await DoSubmit(v);
@@ -97,9 +120,9 @@ public class VisitsController : AppController
     public async Task<IActionResult> Decide(int id, string decision, string? comment)
     {
         var s = await _settings.AllAsync();
-        if (!SettingsService.IsVisitApprover(s, User)) return Forbid();
         var v = await _db.Visits.FindAsync(id);
         if (v == null || v.Status != VisitStatus.Submitted) return NotFound();
+        if (!HodRouting.CanDecideVisit(s, await _chain.RoutingAsync(), v.DepartmentId, v.RequesterUsername, User)) return Forbid();
         var reject = decision == "reject";
         if (reject && string.IsNullOrWhiteSpace(comment)) { TempData["Error"] = "CommentRequired"; return RedirectToAction(nameof(Details), new { id }); }
         v.Status = reject ? VisitStatus.Rejected : VisitStatus.Approved;
@@ -144,8 +167,12 @@ public class VisitsController : AppController
         await _wf.Audit(Username, "SubmitVisit", $"Visit {v.Id}");
         if (auto) { await SendBusRequest(v, s, "Approval is not required."); return; }
 
+        var ctx = await _chain.RoutingAsync();
+        var deptMail = HodRouting.HodsOfDepartment(v.DepartmentId, v.RequesterUsername, ctx)
+            .Select(h => !string.IsNullOrWhiteSpace(h.Email) ? h.Email! : h.Username.Contains('@') ? h.Username : "").Where(x => x != "").ToList();
         var to = MailService.Split(s["VisitApproverEmail"]);
-        if (to.Count == 0) to = new List<string> { !string.IsNullOrWhiteSpace(s["HodEmail"]) ? s["HodEmail"] : s["AdminMailbox"] };
+        if (deptMail.Count > 0) to = deptMail.Concat(to).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        else if (to.Count == 0) to = new List<string> { !string.IsNullOrWhiteSpace(s["HodEmail"]) ? s["HodEmail"] : s["AdminMailbox"] };
         await _mail.SendAsync(null, to, null, $"External visit awaiting approval: {v.Name}", VisitSummary(v) + $"\n{_wf.InternalBase}/Visits/Details/{v.Id}");
     }
 
@@ -169,6 +196,5 @@ public class VisitsController : AppController
         $"Students: {v.StudentCount}{(string.IsNullOrWhiteSpace(v.Grade) ? "" : " (" + v.Grade + ")")}, accompanying staff: {v.StaffCount}\n" +
         $"Supervisor: {v.SupervisorName} {v.SupervisorPhone}\nRequested by: {v.RequesterName}";
 
-    private bool SeesAll(Dictionary<string, string> s) => IsAdmin || SettingsService.IsVisitApprover(s, User) || SettingsService.IsVisitBusUser(s, User);
     private bool CanEdit(ExternalVisit v) => v.RequesterUsername == Username && (v.Status == VisitStatus.Draft || v.Status == VisitStatus.Rejected);
 }

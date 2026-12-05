@@ -36,15 +36,66 @@ public class WorkflowService
         e.StepStartedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         await Audit(user, "Submit", $"Event {e.Id}");
-        if (first != null) await NotifyStep(e, first, null);
+        if (first != null) await EnterStep(e, first, null, null);
+    }
+
+    /// <summary>
+    /// A request arrives at a step: tell its people. A by-department HOD step with no HOD in the department and the "skip" fallback is skipped (audited)
+    /// and the request moves on. It is never left without a human decision: if the skipped step is the last and nobody approved earlier, it waits for an Admin;
+    /// if somebody did, the event is finalized. Returns the step the request waits at (null when it was finalized).
+    /// </summary>
+    public async Task<ApprovalStep?> EnterStep(EventRequest e, ApprovalStep step, string? previousApprover, RoutingContext? ctx)
+    {
+        ctx ??= await _chain.RoutingAsync();
+        var steps = await _chain.StepsAsync();
+        var cur = step;
+        for (int guard = 0; guard < 50; guard++)
+        {
+            if (HodRouting.Resolve(e.DepartmentId, e.RequesterUsername, cur, ctx).Kind != RouteKind.FallbackSkip) break;
+            await Audit("system", "StepSkipped", $"Event {e.Id}: step \"{cur.Name}\" skipped, no HOD for department {e.DepartmentId?.ToString() ?? "(none)"}");
+            var next = ApprovalChain.Next(cur, steps);
+            if (next == null)
+            {
+                var last = await _db.Approvals.Where(a => a.EventRequestId == e.Id && a.Approved && a.DecidedAt >= (e.SubmittedAt ?? DateTime.MinValue)).OrderByDescending(a => a.DecidedAt).FirstOrDefaultAsync();
+                if (last == null) break; // nobody approved yet: an Admin must decide
+                await Approve(e, new AdUserLite(last.ApproverUsername, last.ApproverName), null);
+                return null;
+            }
+            e.CurrentStepId = next.Id; e.StepStartedAt = DateTime.UtcNow; e.ReminderSentAt = null;
+            await _db.SaveChangesAsync();
+            cur = next;
+        }
+        await NotifyStep(e, cur, previousApprover, ctx);
+        return cur;
+    }
+
+    /// <summary>The people told about a request at a step: the department's HODs for a by-department step, the named emails otherwise, plus the step's extra address; the admin mailbox if that leaves nobody.</summary>
+    private static List<string> Recipients(EventRequest e, ApprovalStep step, Dictionary<string, string> s, RoutingContext? ctx)
+    {
+        var route = HodRouting.Resolve(e.DepartmentId, e.RequesterUsername, step, ctx);
+        var to = new List<string>();
+        switch (route.Kind)
+        {
+            case RouteKind.Department:
+                to.AddRange(route.Hods.Select(h => !string.IsNullOrWhiteSpace(h.Email) ? h.Email! : h.Username.Contains('@') ? h.Username : "").Where(x => x != ""));
+                break;
+            case RouteKind.FallbackAdmin: case RouteKind.FallbackSkip:
+                break;
+            default:
+                to.AddRange(MailService.Split(step.Approvers).Where(x => x.Contains('@')));
+                break;
+        }
+        to.AddRange(MailService.Split(step.NotifyEmail));
+        to = to.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (to.Count == 0) to.Add(s["AdminMailbox"]);
+        return to;
     }
 
     /// <summary>Tell the people of a step that a request is waiting for them (named emails, the step's extra address, or the admin mailbox).</summary>
-    private async Task NotifyStep(EventRequest e, ApprovalStep step, string? previousApprover)
+    private async Task NotifyStep(EventRequest e, ApprovalStep step, string? previousApprover, RoutingContext? ctx)
     {
         var s = await _settings.AllAsync();
-        var to = MailService.Split(step.Approvers).Where(x => x.Contains('@')).Concat(MailService.Split(step.NotifyEmail)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (to.Count == 0) to.Add(s["AdminMailbox"]);
+        var to = Recipients(e, step, s, ctx);
         var v = Vars(e, s);
         var from = previousApprover == null ? "" : $" It was approved by {previousApprover} at the previous step.";
         await _mail.SendAsync(e.Id, to, null, $"Waiting for your approval ({step.Name}) - {e.Name}",
@@ -79,7 +130,9 @@ public class WorkflowService
 
         e.CurrentStepId = next.Id; e.StepStartedAt = DateTime.UtcNow; e.ReminderSentAt = null;
         await _db.SaveChangesAsync();
-        await NotifyStep(e, next, approver.Name);
+        var now = await EnterStep(e, next, approver.Name, null);
+        if (now == null) return; // the remaining step was skipped and the event is final
+        next = now;
         if (!string.IsNullOrEmpty(e.RequesterEmail))
             await _mail.SendAsync(e.Id, new[] { e.RequesterEmail }, null, $"Your event request moved to the next approval step - {e.Name}",
                 $"\"{step.Name}\" approved your event request \"{e.Name}\". It now waits at the step \"{next.Name}\". You will get an email when it is decided.\n{InternalBase}/Events/Details/{e.Id}");
@@ -158,6 +211,11 @@ public class WorkflowService
         var now = DateTime.Now;
         // reminders: a request that has waited too long at its current approval step reminds that step's people
         var steps = await _chain.StepsAsync();
+        var ctx = await _chain.RoutingAsync();
+        // a mapping may have been removed since: move requests that sit at a skippable step on
+        foreach (var e in await _db.Events.Where(e => e.Status == EventStatus.Submitted).ToListAsync())
+            if (ApprovalChain.Current(e, steps) is { } c && HodRouting.Resolve(e.DepartmentId, e.RequesterUsername, c, ctx).Kind == RouteKind.FallbackSkip && ApprovalChain.Next(c, steps) is { } nx)
+            { e.CurrentStepId = c.Id; await EnterStep(e, c, null, ctx); }
         var waiting = await _db.Events.Where(e => e.Status == EventStatus.Submitted && e.ReminderSentAt == null).ToListAsync();
         foreach (var e in waiting)
         {
@@ -166,8 +224,7 @@ public class WorkflowService
             if (step == null || since == null || WorkingDays.Between(since.Value.ToLocalTime(), now) < days) continue;
             e.ReminderSentAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
-            var to = MailService.Split(step.Approvers).Where(x => x.Contains('@')).Concat(MailService.Split(step.NotifyEmail)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            if (to.Count == 0) to.Add(s["AdminMailbox"]);
+            var to = Recipients(e, step, s, ctx);
             await _mail.SendAsync(e.Id, to, null, $"Reminder: pending approval ({step.Name}) - {e.Name}",
                 $"The event request \"{e.Name}\" from {e.RequesterName} has been waiting at the step \"{step.Name}\" for {days} working day(s).\n{InternalBase}/Approvals");
         }

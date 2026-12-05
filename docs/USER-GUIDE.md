@@ -129,6 +129,17 @@ Open **Admin > Approval flow**. Each card is one step; steps run from top to bot
 - Use the arrows to change the order, **Active** to switch a step off, the bin to delete. **Add a step** at the bottom. A step with requests waiting cannot be switched off or deleted, and one step must stay active.
 - Changes apply to requests that reach a step from now on. A rejection at any step sends the request back to the requester.
 
+### Departments and department HODs
+Each department has its own HOD(s). Open **Admin > Departments**:
+- **Departments** are kept in the app, not read raw from Active Directory: English and Arabic name, a short unique **code**, and the **AD values** (semicolon separated) that belong to it. A person's department is the **user override** (below) if there is one, otherwise the department whose AD values match the "department" in their sign-in (case and spaces ignored). A department used by a request can only be **deactivated** (it leaves the pickers but stays on old requests).
+- **Unmapped AD department values** lists values found on requests or at sign-in that match nothing; **Add as alias to...** maps one with a click and fills the older requests.
+- **HODs of a department**: add people by username or email (name and email are looked up). On an HOD step with **Route by department** ticked (Admin > Approval flow) a request goes only to the HOD(s) of the requester's department; the step's "only these people" list narrows it further and the person must also hold the step's role. Nobody approves their own request, and with "approvals needed" above 1 that many different HODs of the department must approve.
+- **When a department has no HOD** (rule on the same page): *any HOD may decide* (the old behaviour, default), *only Admin decides*, or *skip the HOD step* (audited; a request is never approved without a human decision, so if no other step remains it waits for an Admin).
+- **Requesters choose the department** (switch): shows a department list on the event and visit forms; it also appears whenever a person's department could not be found. 
+- **User department overrides** put a person in a department whatever AD says.
+- External visits follow the same routing: the HOD(s) of the requester's department are emailed, may approve or reject and see that department's visits (people listed in Settings > External visits and Admin keep their rights).
+- Every change is written to the audit log (category Admin).
+
 ### Access & roles
 **Admin > Access & roles** is the one page for access. It has a card for every role, in three groups: events, visits and research roles (Staff, HOD, Dean, Media, Research in-charge), the **KPI roles** (KPI manager, KPI editor, Department KPI officer, KPI viewer, KPI team) and Administrator. Each card shows who has it (the AD group plus the people you add by email), what it can do on the events side, which approval steps it handles, and a tick list of what it can do in the KPI pages with a **Customize / Edit** link. A comparison table at the bottom lines the KPI roles up.
 - **Add** a person on a card by email or username; for the **Department KPI officer** also choose their department. The **×** removes them. Changes apply at the person's next sign-in.

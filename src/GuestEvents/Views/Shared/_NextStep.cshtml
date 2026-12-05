@@ -7,7 +7,8 @@
     var chainSteps = await Chain.StepsAsync();
     var stepCount = chainSteps.Count;
     var curStep = Model.Status == EventStatus.Submitted ? GuestEvents.Services.ApprovalChain.Current(Model, chainSteps) : null;
-    var myTurn = curStep != null && GuestEvents.Services.ApprovalChain.CanDecide(Model, curStep, User);
+    var routing = await Chain.RoutingAsync();
+    var myTurn = curStep != null && GuestEvents.Services.ApprovalChain.CanDecide(Model, curStep, User, routing);
     var media = User.IsInRole(Roles.Media);
     string tone = "primary"; string title = ""; var steps = new List<string>(); string? link = null, linkText = null;
     var qr = Model.QR;
@@ -27,6 +28,8 @@
             break;
         case EventStatus.Submitted:
             title = L.T($"Waiting for approval - {curStep?.Name}", $"بانتظار الموافقة - {curStep?.Name}"); tone = "warning";
+            if (curStep != null && GuestEvents.Services.ApprovalChain.WaitingFor(Model, curStep, routing) is { } who)
+                steps.Add(L.T("Waiting for: ", "بانتظار: ") + string.Join(", ", who));
             steps.Add(L.T("Nothing to do now. You will get an email as soon as it is decided.", "لا يلزمك أي إجراء الآن. ستصلك رسالة بمجرد القرار."));
             if (stepCount > 1) steps.Add(L.T($"It goes through {stepCount} approval steps, one after the other. The event is confirmed only after the last one approves.", $"يمر عبر {stepCount} خطوات اعتماد بالتتابع. تُعتمد الفعالية بعد موافقة الخطوة الأخيرة فقط."));
             steps.Add(L.T("If a step does not act within 2 working days a reminder is sent automatically.", "إذا لم تتصرف الخطوة خلال يومي عمل تُرسل رسالة تذكير تلقائياً."));

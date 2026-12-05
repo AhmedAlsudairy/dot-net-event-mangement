@@ -14,7 +14,9 @@ public class AdminController : AppController
     private readonly SettingsService _settings;
     private readonly WorkflowService _wf;
     private readonly ConnectionConfig _conn;
-    public AdminController(AppDb db, SettingsService settings, WorkflowService wf, ConnectionConfig conn) { _db = db; _settings = settings; _wf = wf; _conn = conn; }
+    private readonly DepartmentService _dept;
+    private readonly IAuthService _auth;
+    public AdminController(AppDb db, SettingsService settings, WorkflowService wf, ConnectionConfig conn, DepartmentService dept, IAuthService auth) { _dept = dept; _auth = auth; _db = db; _settings = settings; _wf = wf; _conn = conn; }
 
     public async Task<IActionResult> Settings() => View(await _settings.AllAsync());
 
@@ -320,6 +322,42 @@ public class AdminController : AppController
         return View(await _db.ApprovalSteps.AsNoTracking().OrderBy(s => s.Order).ThenBy(s => s.Id).ToListAsync());
     }
 
+    // ---- Departments: managed here, not taken raw from AD (logic lives in DepartmentService) ----
+
+    public async Task<IActionResult> Departments()
+    {
+        ViewBag.Deps = await _db.Departments.AsNoTracking().OrderByDescending(d => d.Active).ThenBy(d => d.NameEn).ToListAsync();
+        ViewBag.Hods = await _db.DepartmentHods.AsNoTracking().OrderBy(h => h.Username).ToListAsync();
+        ViewBag.Overrides = await _db.UserDepartments.AsNoTracking().OrderBy(u => u.Username).ToListAsync();
+        ViewBag.Unmapped = await _dept.UnmappedAsync();
+        var used = await _db.Events.Where(e => e.DepartmentId != null).Select(e => e.DepartmentId!.Value).Concat(_db.Visits.Where(v => v.DepartmentId != null).Select(v => v.DepartmentId!.Value)).Distinct().ToListAsync();
+        ViewBag.Used = used.ToHashSet();
+        ViewBag.Settings = await _settings.AllAsync();
+        return View();
+    }
+
+    private IActionResult DeptDone(string? error) { if (error != null) TempData["Error"] = error; else TempData["Saved"] = "1"; return RedirectToAction(nameof(Departments)); }
+
+    [HttpPost] public async Task<IActionResult> DeptSave(int id, string? nameEn, string? nameAr, string? code, string? aliases) => DeptDone(await _dept.SaveDepartmentAsync(id, nameEn, nameAr, code, aliases, Username));
+    [HttpPost] public async Task<IActionResult> DeptActive(int id, bool active) => DeptDone(await _dept.SetActiveAsync(id, active, Username));
+    [HttpPost] public async Task<IActionResult> DeptDelete(int id) => DeptDone(await _dept.DeleteUnusedAsync(id, Username));
+    [HttpPost] public async Task<IActionResult> DeptAlias(int id, string? value) => DeptDone(await _dept.AddAliasAsync(id, value, Username));
+    [HttpPost] public async Task<IActionResult> DeptAddHod(int departmentId, string? login) => DeptDone(await _dept.AddHodAsync(departmentId, login, Username, _auth));
+    [HttpPost] public async Task<IActionResult> DeptRemoveHod(int id) => DeptDone(await _dept.RemoveHodAsync(id, Username));
+    [HttpPost] public async Task<IActionResult> UserDeptSet(string? username, int departmentId) => DeptDone(await _dept.SetUserDepartmentAsync(username, departmentId, Username));
+    [HttpPost] public async Task<IActionResult> UserDeptRemove(int id) => DeptDone(await _dept.RemoveUserDepartmentAsync(id, Username));
+
+    [HttpPost]
+    public async Task<IActionResult> DeptSettings(string hodFallback, bool canChoose)
+    {
+        var current = await _settings.AllAsync();
+        var fb = HodFallbackMode.Normalize(hodFallback);
+        if (current["HodFallback"] != fb) { await _settings.SetAsync("HodFallback", fb); await _wf.Audit(Username, "SettingChanged", $"HodFallback: {current["HodFallback"]} -> {fb}"); }
+        var cc = canChoose ? "true" : "false";
+        if (current["RequesterCanChooseDepartment"] != cc) { await _settings.SetAsync("RequesterCanChooseDepartment", cc); await _wf.Audit(Username, "SettingChanged", $"RequesterCanChooseDepartment: {current["RequesterCanChooseDepartment"]} -> {cc}"); }
+        return DeptDone(null);
+    }
+
     [HttpPost]
     public async Task<IActionResult> SaveStep(int id, string name, string? role, string? approvers, int required, string? notifyEmail)
     {
@@ -345,9 +383,10 @@ public class AdminController : AppController
         if (step == null) return NotFound();
         if (!enabled && step.Enabled && !await CanLeave(step)) return RedirectToAction(nameof(ApprovalFlow));
         step.Name = name; step.Role = string.IsNullOrEmpty(role) ? null : role; step.Approvers = approvers.Length == 0 ? null : approvers;
+        step.ByDepartment = Request.Form["byDepartment"].Contains("true");
         step.RequiredApprovals = required; step.NotifyEmail = notifyEmail.Length == 0 ? null : notifyEmail; step.Enabled = enabled || id == 0;
         await _db.SaveChangesAsync();
-        await _wf.Audit(Username, id == 0 ? "ApprovalStepAdded" : "ApprovalStepChanged", $"{step.Name}: role {step.Role}, people {step.Approvers}, needs {step.RequiredApprovals}, enabled {step.Enabled}");
+        await _wf.Audit(Username, id == 0 ? "ApprovalStepAdded" : "ApprovalStepChanged", $"{step.Name}: role {step.Role}, people {step.Approvers}, needs {step.RequiredApprovals}, by department {step.ByDepartment}, enabled {step.Enabled}");
         return RedirectToAction(nameof(ApprovalFlow));
     }
 

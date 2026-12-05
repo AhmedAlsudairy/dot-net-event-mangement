@@ -36,6 +36,8 @@ public class SettingsService
         ["HodUsername"] = "",            // single AD user; empty = any member of Events-HOD
         // External visits (bus requests) - approval is separate from event approval
         ["VisitApprovalRequired"] = "true", // false = a submitted visit goes straight to the bus step
+        ["HodFallback"] = "AnyHod",      // when a department has no HOD: AnyHod (any HOD may decide), Admin (only Admin), SkipStep (skip the HOD step)
+        ["RequesterCanChooseDepartment"] = "false", // true: requesters pick the department on the form
         ["VisitApprovers"] = "",         // usernames (comma separated) who approve visits; empty = anyone with the HOD role. Admin can always approve.
         ["VisitApproverEmail"] = "",     // gets "awaiting approval" mails; empty = HOD email, then admin mailbox
         ["VisitBusUsers"] = "",          // usernames who confirm the bus; empty = Admin only

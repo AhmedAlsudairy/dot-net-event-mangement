@@ -43,6 +43,7 @@ builder.Services.AddScoped<Loc>();
 builder.Services.AddScoped<SettingsService>();
 builder.Services.AddScoped<MailService>();
 builder.Services.AddScoped<ApprovalChain>();
+builder.Services.AddScoped<DepartmentService>();
 builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<WorkflowService>();
 builder.Services.AddSingleton<ImageService>();
@@ -167,7 +168,10 @@ using (var scope = app.Services.CreateScope())
         db.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS IX_AuditLogs_At ON AuditLogs(At); CREATE INDEX IF NOT EXISTS IX_AuditLogs_User ON AuditLogs(User); CREATE INDEX IF NOT EXISTS IX_AuditLogs_Category_Severity ON AuditLogs(Category, Severity)");
         db.Database.ExecuteSqlRaw("UPDATE AuditLogs SET Category='General' WHERE Category IS NULL; UPDATE AuditLogs SET Severity='Info' WHERE Severity IS NULL; UPDATE AuditLogs SET Outcome='Success' WHERE Outcome IS NULL");
     }
+    // Department-based HOD routing: tables, department columns, then the one-time backfill (all safe to repeat)
+    await DepartmentService.EnsureSchemaAsync(db, provider == "SqlServer");
     await ApprovalChain.EnsureDefaultsAsync(db, scope.ServiceProvider.GetRequiredService<SettingsService>());
+    await new DepartmentService(db, null!).BackfillAsync();
     // Link an event / visit to a KPI (added after the first release)
     foreach (var table in new[] { "Events", "Visits" })
     {

@@ -22,6 +22,7 @@ public class ApprovalsController : AppController
     public async Task<IActionResult> Index()
     {
         ViewBag.Steps = await _chain.StepsAsync();
+        ViewBag.Routing = await _chain.RoutingAsync();
         if (!await _chain.IsApproverAsync(User)) return Forbid();
         return View(await _chain.PendingForAsync(User));
     }
@@ -33,8 +34,9 @@ public class ApprovalsController : AppController
         var e = await _db.Events.Include(x => x.Approvals).FirstOrDefaultAsync(x => x.Id == id);
         if (e == null || e.Status != EventStatus.Submitted) return NotFound();
         var step = ApprovalChain.Current(e, steps);
-        if (step == null || !ApprovalChain.IsEligible(step, User) || e.RequesterUsername.Equals(Username, StringComparison.OrdinalIgnoreCase)) return Forbid();   // not your step, or your own request
-        if (!ApprovalChain.CanDecide(e, step, User)) { TempData["Error"] = "AlreadyApproved"; return RedirectToAction(nameof(Index)); }                   // one vote per person per step
+        var ctx = await _chain.RoutingAsync();
+        if (step == null || !ApprovalChain.IsEligibleFor(e, step, User, ctx) || e.RequesterUsername.Equals(Username, StringComparison.OrdinalIgnoreCase)) return Forbid();   // not your step, or your own request
+        if (!ApprovalChain.CanDecide(e, step, User, ctx)) { TempData["Error"] = "AlreadyApproved"; return RedirectToAction(nameof(Index)); }                   // one vote per person per step
 
         var me = new AdUserLite(Username, DisplayName);
         if (decision == "reject")

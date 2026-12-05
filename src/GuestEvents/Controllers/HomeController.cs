@@ -65,9 +65,8 @@ public class HomeController : AppController
             if (n > 0) vm.Tasks.Add(new("check2-square", "warn", n, T("Event requests waiting for your approval", "طلبات فعاليات بانتظار موافقتك"),
                 T("Approve or return them with a comment.", "اعتمدها أو أعدها مع ملاحظة."), Url.Action("Index", "Approvals")!, T("Review", "مراجعة")));
         }
-        if (SettingsService.IsVisitApprover(s, User))
         {
-            var n = await _db.Visits.CountAsync(v => v.Status == VisitStatus.Submitted);
+            var n = await HodRouting.PendingVisitsAsync(_db, s, await _chain.RoutingAsync(), User);
             if (n > 0) vm.Tasks.Add(new("bus-front", "warn", n, T("External visits waiting for your decision", "زيارات خارجية بانتظار قرارك"),
                 T("Approve them so the bus can be booked.", "اعتمدها ليتم حجز الحافلة."), Url.Action("Index", "Visits")!, T("Review", "مراجعة")));
         }

@@ -46,7 +46,7 @@ public class Loc
         ["ContactPhone"] = ("Contact phone", "هاتف جهة الاتصال"), ["Date"] = ("Date", "التاريخ"), ["Start"] = ("Start time", "وقت البدء"), ["End"] = ("End time", "وقت الانتهاء"),
         ["Venue"] = ("Venue", "المكان"), ["Expected"] = ("Expected attendees", "عدد الحضور المتوقع"), ["ContentAr"] = ("Event content (Arabic)", "محتوى الفعالية (عربي)"),
         ["ContentEn"] = ("Event content (English)", "محتوى الفعالية (إنجليزي)"), ["SaveDraft"] = ("Save draft", "حفظ كمسودة"), ["Submit"] = ("Submit for approval", "إرسال للموافقة"),
-        ["Save"] = ("Save", "حفظ"), ["Status"] = ("Status", "الحالة"), ["Requester"] = ("Requester", "مقدم الطلب"), ["Department"] = ("Department", "القسم"),
+        ["Save"] = ("Save", "حفظ"), ["Status"] = ("Status", "الحالة"), ["Requester"] = ("Requester", "مقدم الطلب"), ["Department"] = ("Department", "القسم"), ["ChooseDept"] = ("Choose the department", "اختر القسم"), ["DeptNotFound"] = ("Your department was not found automatically, please choose it.", "لم يتم العثور على قسمك تلقائياً، يرجى اختياره."), ["WaitingForWho"] = ("Waiting for", "بانتظار"),
         ["Approve"] = ("Approve", "موافقة"), ["Reject"] = ("Reject", "رفض"), ["Comment"] = ("Comment", "تعليق"), ["CommentRequired"] = ("A comment is required when rejecting.", "التعليق مطلوب عند الرفض."),
         ["History"] = ("Decision history", "سجل القرارات"), ["Edit"] = ("Edit", "تعديل"), ["Resubmit"] = ("Edit & resubmit", "تعديل وإعادة الإرسال"), ["Details"] = ("Details", "التفاصيل"),
         ["DownloadImage"] = ("Download image", "تحميل الصورة"), ["DownloadQr"] = ("Download QR", "تحميل رمز QR"), ["FoodRequest"] = ("Food request", "طلب طعام"),

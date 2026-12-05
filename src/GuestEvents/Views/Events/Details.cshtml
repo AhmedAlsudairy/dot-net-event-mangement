@@ -1,4 +1,5 @@
 @model EventRequest
+@inject GuestEvents.Services.DepartmentService DeptSvc
 @inject GuestEvents.Services.ApprovalChain Chain
 @{
     ViewData["Title"] = Model.Name;
@@ -83,6 +84,11 @@ else if (Model.Status == EventStatus.Submitted)
             <dt>@L["Company"]</dt><dd>@Model.CompanyName</dd>
             <dt>@L["ContactName"]</dt><dd>@Model.ContactName<div class="small text-muted"><a href="mailto:@Model.ContactEmail">@Model.ContactEmail</a> @Model.ContactPhone</div></dd>
             <dt>@L["Requester"]</dt><dd>@Model.RequesterName <span class="text-muted">(@Model.RequesterDepartment)</span></dd>
+            @if (Model.DepartmentId != null || !string.IsNullOrWhiteSpace(Model.RequesterDepartment))
+            {
+                var dd = await DeptSvc.ActiveOrAnyAsync(Model.DepartmentId);
+                <dt>@L["Department"]</dt><dd>@(dd != null ? (L.IsAr ? dd.NameAr : dd.NameEn) : Model.RequesterDepartment)@if (dd != null && !dd.Active) { <span class="badge bg-secondary ms-1">@L.T("inactive", "غير فعّال")</span> }</dd>
+            }
         </dl>
     </div></div>
     @if (!string.IsNullOrWhiteSpace(Model.ContentEn) || !string.IsNullOrWhiteSpace(Model.ContentAr))

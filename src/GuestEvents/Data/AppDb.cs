@@ -20,9 +20,17 @@ public class AppDb : DbContext
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<RoleAssignment> RoleAssignments => Set<RoleAssignment>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<Department> Departments => Set<Department>();
+    public DbSet<DepartmentHod> DepartmentHods => Set<DepartmentHod>();
+    public DbSet<UserDepartment> UserDepartments => Set<UserDepartment>();
+    public DbSet<SeenAdDepartment> SeenAdDepartments => Set<SeenAdDepartment>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
+        b.Entity<Department>().HasIndex(d => d.Code).IsUnique();
+        b.Entity<DepartmentHod>().HasIndex(h => new { h.DepartmentId, h.Username }).IsUnique();
+        b.Entity<UserDepartment>().HasIndex(u => u.Username).IsUnique();
+        b.Entity<SeenAdDepartment>().HasIndex(x => x.Value).IsUnique();
         b.Entity<QRCodeInfo>().HasIndex(q => q.Token).IsUnique();
         b.Entity<AuditLog>().HasIndex(a => a.At);
         b.Entity<AuditLog>().HasIndex(a => a.User);

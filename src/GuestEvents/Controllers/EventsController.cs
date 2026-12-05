@@ -15,7 +15,7 @@ public class EventsController : AppController
     private readonly QrService _qr;
     private readonly SettingsService _settings;
     private readonly ConnectionConfig _conn;
-    public EventsController(AppDb db, WorkflowService wf, QrService qr, SettingsService settings, ConnectionConfig conn, KpiPicker kpi, ApprovalChain chain) { _chain = chain; _db = db; _wf = wf; _qr = qr; _settings = settings; _conn = conn; _kpi = kpi; }
+    public EventsController(AppDb db, WorkflowService wf, QrService qr, SettingsService settings, ConnectionConfig conn, KpiPicker kpi, ApprovalChain chain, DepartmentService dept) { _dept = dept; _chain = chain; _db = db; _wf = wf; _qr = qr; _settings = settings; _conn = conn; _kpi = kpi; }
 
     static readonly string[] ImgExt = { ".png", ".jpg", ".jpeg" };
 
@@ -42,20 +42,29 @@ public class EventsController : AppController
     }
 
     [Authorize(Policy = "Requester")]
-    public IActionResult Create() => View("Edit", new EventRequest { Date = DateTime.Today.AddDays(7) });
+    public async Task<IActionResult> Create() { await PutChoice(); return View("Edit", new EventRequest { Date = DateTime.Today.AddDays(7) }); }
+
+    /// <summary>Gives the form the department choice (dropdown or the resolved department).</summary>
+    private async Task<DepartmentService.FormChoice> PutChoice()
+    {
+        var c = await _dept.FormChoiceAsync(User, await _settings.AllAsync());
+        ViewBag.DeptChoice = c;
+        return c;
+    }
 
     [Authorize(Policy = "Requester")]
     public async Task<IActionResult> Edit(int id)
     {
         var e = await _db.Events.FindAsync(id);
         if (e == null || !CanEdit(e)) return NotFound();
+        await PutChoice();
         if (e.Status == EventStatus.Rejected)
             ViewBag.LastRejection = await _db.Approvals.Where(a => a.EventRequestId == id && !a.Approved).OrderByDescending(a => a.DecidedAt).FirstOrDefaultAsync();
         return View(e);
     }
 
     [Authorize(Policy = "Requester"), HttpPost]
-    public async Task<IActionResult> Save(EventRequest m, IFormFile? logo, string submitAction)
+    public async Task<IActionResult> Save(EventRequest m, IFormFile? logo, string submitAction, int? departmentId)
     {
         EventRequest e;
         if (m.Id == 0)
@@ -78,7 +87,12 @@ public class EventsController : AppController
             var ext = Path.GetExtension(logo.FileName).ToLowerInvariant();
             if (!ImgExt.Contains(ext) || logo.Length > 2_000_000 || !LooksLikeImage(logo)) ModelState.AddModelError("logo", "Logo must be a PNG or JPG up to 2 MB.");
         }
-        if (!ModelState.IsValid) { m.CompanyLogoPath = e.CompanyLogoPath; return View("Edit", m); }
+        var choice = await PutChoice();
+        var deptId = DepartmentService.Pick(choice, departmentId, m.Id == 0 ? null : e.DepartmentId);
+        if (choice.Show && deptId == null) ModelState.AddModelError("departmentId", "Choose the department.");
+        if (!ModelState.IsValid) { m.CompanyLogoPath = e.CompanyLogoPath; if (m.Id == 0) _db.Entry(e).State = EntityState.Detached; return View("Edit", m); }
+        e.DepartmentId = deptId;
+        if (deptId != null && string.IsNullOrWhiteSpace(e.RequesterDepartment)) e.RequesterDepartment = choice.Options.FirstOrDefault(d => d.Id == deptId)?.NameEn;
 
         e.Name = m.Name; e.Type = m.Type; e.Presenter = m.Presenter; e.CompanyName = m.CompanyName;
         e.ContactName = m.ContactName; e.ContactEmail = m.ContactEmail; e.ContactPhone = m.ContactPhone;
@@ -104,6 +118,7 @@ public class EventsController : AppController
     {
         var e = await _db.Events.FindAsync(id);
         if (e == null || !CanEdit(e)) return NotFound();
+        if (e.DepartmentId == null && await _dept.ResolveAsync(User) is { } d) { e.DepartmentId = d.Id; await _db.SaveChangesAsync(); }
         await _wf.Submit(e, Username);
         return RedirectToAction(nameof(Details), new { id });
     }
@@ -154,6 +169,7 @@ public class EventsController : AppController
         return View(e);
     }
 
+    private readonly DepartmentService _dept;
     private readonly KpiPicker _kpi;
     private readonly ApprovalChain _chain;
     private bool _isApprover;   // holds a place in the approval chain (a named approver may have no HOD/Dean role)

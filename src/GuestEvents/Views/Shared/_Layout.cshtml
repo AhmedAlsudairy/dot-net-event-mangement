@@ -12,7 +12,7 @@
     bool isApprover = false;
     if (authed)
     {
-        var chain = new GuestEvents.Services.ApprovalChain(Db);
+        var chain = new GuestEvents.Services.ApprovalChain(Db, new GuestEvents.Services.SettingsService(Db));
         isApprover = await chain.IsApproverAsync(User);
         if (isApprover) pending = (await chain.PendingForAsync(User)).Count;
     }
@@ -20,8 +20,9 @@
     {
         // visits waiting for this person: approvals for approvers, approved ones for bus coordinators
         var vs = await new GuestEvents.Services.SettingsService(Db).AllAsync();
-        bool appr = GuestEvents.Services.SettingsService.IsVisitApprover(vs, User), bus = GuestEvents.Services.SettingsService.IsVisitBusUser(vs, User);
-        if (appr || bus) pendingVisits = Db.Visits.Count(v => (appr && v.Status == VisitStatus.Submitted) || (bus && v.Status == VisitStatus.Approved));
+        bool bus = GuestEvents.Services.SettingsService.IsVisitBusUser(vs, User);
+        pendingVisits = await GuestEvents.Services.HodRouting.PendingVisitsAsync(Db, vs, await new GuestEvents.Services.ApprovalChain(Db, new GuestEvents.Services.SettingsService(Db)).RoutingAsync(), User);
+        if (bus) pendingVisits += Db.Visits.Count(v => v.Status == VisitStatus.Approved);
     }
     var name = User.FindFirst("display")?.Value ?? User.Identity?.Name ?? "";
     var initial = name.Length > 0 ? name.Substring(0, 1).ToUpper() : "?";
@@ -83,6 +84,7 @@
                                 <li><a class="dropdown-item" asp-controller="Admin" asp-action="Settings"><i class="bi bi-sliders"></i>@L["Settings"]</a></li>
                                 <li><a class="dropdown-item" asp-controller="Admin" asp-action="Appearance"><i class="bi bi-palette"></i>@L.T("Appearance", "المظهر")</a></li>
                                 <li><a class="dropdown-item" asp-controller="Admin" asp-action="ApprovalFlow"><i class="bi bi-diagram-3"></i>@L.T("Approval flow", "مسار الموافقات")</a></li>
+                                <li><a class="dropdown-item" asp-controller="Admin" asp-action="Departments"><i class="bi bi-buildings"></i>@L.T("Departments", "الأقسام")</a></li>
                                 <li><a class="dropdown-item" asp-controller="Admin" asp-action="RolesPage"><i class="bi bi-people"></i>@L.T("Access & roles", "الصلاحيات والأدوار")</a></li>
                                 <li><a class="dropdown-item" asp-controller="Admin" asp-action="Connections"><i class="bi bi-plug"></i>@L["Connections"]</a></li>
                                 <li><hr class="dropdown-divider" /></li>
