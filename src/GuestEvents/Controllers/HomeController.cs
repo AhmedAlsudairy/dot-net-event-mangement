@@ -36,14 +36,15 @@ public class HomeController : AppController
 {
     private readonly AppDb _db;
     private readonly ApprovalChain _chain;
+    private readonly FlowService _flow;
     private readonly SettingsService _settings;
     private readonly ConnectionConfig _conn;
     private readonly DashboardService _kpi;
     private readonly PermissionService _perms;
     private readonly Kpi.Dashboard.Web.Data.AppDbContext _kpiDb;
 
-    public HomeController(AppDb db, ApprovalChain chain, SettingsService settings, ConnectionConfig conn, DashboardService kpi, PermissionService perms, Kpi.Dashboard.Web.Data.AppDbContext kpiDb)
-    { _db = db; _chain = chain; _settings = settings; _conn = conn; _kpi = kpi; _perms = perms; _kpiDb = kpiDb; }
+    public HomeController(AppDb db, ApprovalChain chain, FlowService flow, SettingsService settings, ConnectionConfig conn, DashboardService kpi, PermissionService perms, Kpi.Dashboard.Web.Data.AppDbContext kpiDb)
+    { _db = db; _flow = flow; _chain = chain; _settings = settings; _conn = conn; _kpi = kpi; _perms = perms; _kpiDb = kpiDb; }
 
     private string T(string en, string ar) => Request.Cookies["lang"] == "ar" ? ar : en;
 
@@ -66,9 +67,14 @@ public class HomeController : AppController
                 T("Approve or return them with a comment.", "اعتمدها أو أعدها مع ملاحظة."), Url.Action("Index", "Approvals")!, T("Review", "مراجعة")));
         }
         {
-            var n = await HodRouting.PendingVisitsAsync(_db, s, await _chain.RoutingAsync(), User);
+            var n = await _flow.PendingVisitsAsync(User, s);
             if (n > 0) vm.Tasks.Add(new("bus-front", "warn", n, T("External visits waiting for your decision", "زيارات خارجية بانتظار قرارك"),
                 T("Approve them so the bus can be booked.", "اعتمدها ليتم حجز الحافلة."), Url.Action("Index", "Visits")!, T("Review", "مراجعة")));
+        }
+        {
+            var n = (await _flow.PendingForAsync<FoodRequest>(Flows.Food, User)).Count;
+            if (n > 0) vm.Tasks.Add(new("cup-hot", "warn", n, T("Food requests waiting for your approval", "طلبات طعام بانتظار موافقتك"),
+                T("Approve or reject them.", "اعتمدها أو ارفضها."), Url.Action("Index", "Food")!, T("Review", "مراجعة")));
         }
         if (SettingsService.IsVisitBusUser(s, User))
         {

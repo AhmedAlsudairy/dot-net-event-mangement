@@ -4,6 +4,13 @@
     var waiting = (Dictionary<int, int>)ViewBag.Waiting;
     var roles = new[] { Roles.Hod, Roles.Dean, Roles.Staff, Roles.Media, Roles.Research, Roles.Admin };
     var active = Model.Where(s => s.Enabled).ToList();
+    var flow = (string)ViewBag.Flow;
+    var counts = (Dictionary<string, int>)ViewBag.FlowCounts;
+    var flowInfo = new (string key, string icon, string en, string ar)[] {
+        (Flows.Event, "bi-calendar-event", "Event requests", "طلبات الفعاليات"), (Flows.Visit, "bi-bus-front", "Bus requests (visits)", "طلبات الحافلة (الزيارات)"), (Flows.Food, "bi-cup-hot", "Food requests", "طلبات الطعام") };
+    string defaultRule = flow == Flows.Visit
+        ? L.T("No custom chain: the rules in Settings > External visits apply (listed approvers or any HOD; with departments set up, the department's HODs).", "لا توجد سلسلة مخصصة: تُطبَّق قواعد الإعدادات > الزيارات الخارجية (المعتمدون المحددون أو أي رئيس قسم؛ وعند إعداد الأقسام رؤساء القسم).")
+        : L.T("No custom chain: an Admin confirms or rejects each food request on the Food requests page.", "لا توجد سلسلة مخصصة: يؤكد المدير أو يرفض كل طلب طعام في صفحة طلبات الطعام.");
     var globalFb = (string)ViewBag.Global;
     var deptHods = (List<(Department d, int n)>)ViewBag.DeptHods;
     var noHod = deptHods.Where(x => x.n == 0).Select(x => L.IsAr ? x.d.NameAr : x.d.NameEn).ToList();
@@ -16,7 +23,22 @@
     }
 }
 <div class="page-head"><div><h3>@ViewData["Title"]</h3>
-    <div class="sub">@L.T("Choose who approves an event request, in which order, and how many approvals each step needs.", "حدّد من يوافق على طلب الفعالية وبأي ترتيب وكم موافقة تحتاجها كل خطوة.")</div></div></div>
+    <div class="sub">@L.T("Choose, for each kind of request, who approves it, in which order, and how many approvals each step needs.", "حدّد لكل نوع من الطلبات من يوافق عليه وبأي ترتيب وكم موافقة تحتاجها كل خطوة.")</div></div></div>
+<ul class="nav nav-pills mb-3 flex-wrap gap-1">
+    @foreach (var fi in flowInfo)
+    {
+        <li class="nav-item"><a class="nav-link @(flow == fi.key ? "active" : "")" asp-action="ApprovalFlow" asp-route-flow="@fi.key"><i class="bi @fi.icon"></i> @L.T(fi.en, fi.ar)
+            <span class="badge @(flow == fi.key ? "bg-light text-dark" : "bg-secondary")">@(counts.GetValueOrDefault(fi.key) > 0 ? L.Num(counts[fi.key]) + " " + L.T("steps", "خطوات") : L.T("default rule", "القاعدة الافتراضية"))</span></a></li>
+    }
+</ul>
+@if (flow != Flows.Event && Model.Count == 0)
+{
+    <div class="card mb-3 border-info"><div class="card-body d-flex flex-wrap gap-3 align-items-center justify-content-between">
+        <div><div class="fw-semibold"><i class="bi bi-info-circle"></i> @L.T("Using the default rule", "تُستخدم القاعدة الافتراضية")</div><div class="small text-muted">@defaultRule</div>
+            <div class="small text-muted">@L.T("Start a custom chain to choose the steps yourself: by role, by named people or by the requester's department HOD, with several approvals if needed.", "ابدأ سلسلة مخصصة لتحديد الخطوات بنفسك: حسب الدور أو أشخاص محددين أو رئيس قسم مقدّم الطلب، مع عدة موافقات عند الحاجة.")</div></div>
+        <form method="post" asp-action="UseDefaultChain"><input type="hidden" name="flow" value="@flow" /><button class="btn btn-primary"><i class="bi bi-diagram-3"></i> @L.T("Start a custom chain", "ابدأ سلسلة مخصصة")</button></form>
+    </div></div>
+}
 @if (TempData["Error"] != null) { <div class="alert alert-danger"><i class="bi bi-exclamation-triangle"></i> @TempData["Error"]</div> }
 
 <div class="card mb-3"><div class="card-header"><i class="bi bi-diagram-3"></i>@L.T("How a request travels now", "مسار الطلب حالياً")</div><div class="card-body">
@@ -28,7 +50,7 @@
             <span class="badge bg-warning text-dark p-2">@s.Name <span class="fw-normal">- @Who(s) - @L.T("needs", "يلزم") @L.Num(s.RequiredApprovals)</span>@if (s.ByDepartment) { <span class="fw-normal"> <i class="bi bi-buildings" title="@L.T("by department", "حسب القسم")"></i></span> }</span>
         }
         <i class="bi bi-arrow-@(L.IsAr ? "left" : "right") text-muted"></i>
-        <span class="badge bg-success p-2"><i class="bi bi-patch-check"></i> @L.T("Approved: image, QR and emails", "معتمد: الصورة وQR والرسائل")</span>
+        <span class="badge bg-success p-2"><i class="bi bi-patch-check"></i> @(flow == Flows.Visit ? L.T("Approved: bus request goes to the coordinators", "معتمد: يُرسل طلب الحافلة للمنسقين") : flow == Flows.Food ? L.T("Confirmed: the admin mailbox is told", "مؤكد: يُبلَّغ بريد الإدارة") : L.T("Approved: image, QR and emails", "معتمد: الصورة وQR والرسائل"))</span>
     </div>
     <div class="form-text mt-2">@L.T("A rejection at any step (a comment is required) sends the request back to the requester, who fixes it and sends it again from the first step.", "الرفض في أي خطوة (التعليق مطلوب) يعيد الطلب إلى مقدمه ليعدّله ويرسله من الخطوة الأولى.")</div>
 </div></div>
@@ -37,7 +59,7 @@
 {
     int w = waiting.GetValueOrDefault(s.Id);
     <form method="post" asp-action="SaveStep" class="card mb-3 @(s.Enabled ? "" : "opacity-75")" data-noload>
-        <input type="hidden" name="id" value="@s.Id" />
+        <input type="hidden" name="id" value="@s.Id" /><input type="hidden" name="flow" value="@flow" />
         <div class="card-header d-flex align-items-center gap-2 flex-wrap">
             <span class="badge bg-dark">@L.T("Step", "الخطوة") @L.Num(i + 1)</span><strong>@s.Name</strong>
             @if (!s.Enabled) { <span class="badge bg-secondary">@L.T("switched off", "متوقفة")</span> }
@@ -86,7 +108,7 @@
 }
 
 <form method="post" asp-action="SaveStep" class="card border-primary mb-4" data-noload>
-    <input type="hidden" name="id" value="0" /><input type="hidden" name="enabled" value="true" />
+    <input type="hidden" name="id" value="0" /><input type="hidden" name="flow" value="@flow" /><input type="hidden" name="enabled" value="true" />
     <div class="card-header"><i class="bi bi-plus-circle"></i> @L.T("Add a step at the end", "إضافة خطوة في النهاية")</div>
     <div class="card-body row g-3">
         <div class="col-md-4"><label class="form-label">@L.T("Step name", "اسم الخطوة")</label><input class="form-control" name="name" maxlength="100" required placeholder="Finance" /></div>

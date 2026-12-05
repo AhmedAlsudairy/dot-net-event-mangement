@@ -15,7 +15,7 @@
             var vctx = ViewBag.Routing as GuestEvents.Services.RoutingContext;
             var vhods = GuestEvents.Services.HodRouting.HodsOfDepartment(Model.DepartmentId, Model.RequesterUsername, vctx);
         }
-        <div class="sub">@L["By"] @Model.RequesterName (@(vd != null ? (L.IsAr ? vd.NameAr : vd.NameEn) : Model.RequesterDepartment))@if (Model.Status == VisitStatus.Submitted && vhods.Count > 0) { <span> &middot; <i class="bi bi-hourglass-split"></i> @L["WaitingForWho"]: @string.Join(", ", vhods.Select(h => string.IsNullOrWhiteSpace(h.DisplayName) ? h.Username : h.DisplayName))</span> }</div>
+        <div class="sub">@L["By"] @Model.RequesterName (@(vd != null ? (L.IsAr ? vd.NameAr : vd.NameEn) : Model.RequesterDepartment))@if (ViewBag.ChainStep is ApprovalStep cst) { var cw = ViewBag.ChainWaiting as List<string>; <span> &middot; <i class="bi bi-hourglass-split"></i> @L.T("Approval step", "خطوة الاعتماد"): @cst.Name@(cw != null ? " - " + L["WaitingForWho"] + ": " + string.Join(", ", cw) : "")</span> } else if (Model.Status == VisitStatus.Submitted && vhods.Count > 0) { <span> &middot; <i class="bi bi-hourglass-split"></i> @L["WaitingForWho"]: @string.Join(", ", vhods.Select(h => string.IsNullOrWhiteSpace(h.DisplayName) ? h.Username : h.DisplayName))</span> }</div>
     </div>
     @if (canEdit)
     {

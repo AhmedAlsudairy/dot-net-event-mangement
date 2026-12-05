@@ -435,6 +435,8 @@ Open **Admin > Departments** (the guide on the page walks through it):
 
 **You should see** on the Departments page four green ticks, and on the Approval flow page "Departments with an HOD: N / N". Until you add departments and HODs nothing changes for users. Existing databases are upgraded automatically on start (new tables and columns, then a safe backfill of `DepartmentId` on older requests).
 
+Optionally open **Admin > Approval flow** and use the **Bus requests** and **Food requests** tabs to start a custom approval chain for those (until then visits and food keep their previous rules).
+
 Then open **Admin > Appearance** for the colours, light or dark mode, fonts and text size, and **Admin > Approval flow** for who approves events.
 
 Press **Save** (all tabs save together).

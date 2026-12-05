@@ -18,9 +18,9 @@ public class ApprovalChain
     /// <summary>Loads the department HOD mappings and fallback mode once (null when settings are not available: then steps route the old way).</summary>
     public Task<RoutingContext?> RoutingAsync() => _settings == null ? Task.FromResult<RoutingContext?>(null) : DepartmentService.LoadContextAsync(_db, _settings).ContinueWith(t => (RoutingContext?)t.Result);
 
-    public async Task<List<ApprovalStep>> StepsAsync(bool enabledOnly = true)
+    public async Task<List<ApprovalStep>> StepsAsync(bool enabledOnly = true, string flow = Flows.Event)
     {
-        var q = _db.ApprovalSteps.AsNoTracking().AsQueryable();
+        var q = _db.ApprovalSteps.AsNoTracking().Where(s => s.Flow == flow);
         if (enabledOnly) q = q.Where(s => s.Enabled);
         return await q.OrderBy(s => s.Order).ThenBy(s => s.Id).ToListAsync();
     }
@@ -28,7 +28,7 @@ public class ApprovalChain
     /// <summary>Creates the default two-step chain (HOD, then Dean) the first time, taking over the old HOD/Dean settings.</summary>
     public static async Task EnsureDefaultsAsync(AppDb db, SettingsService settings)
     {
-        if (await db.ApprovalSteps.AnyAsync()) return;
+        if (await db.ApprovalSteps.AnyAsync(s => s.Flow == Flows.Event)) return;
         var s = await settings.AllAsync();
         db.ApprovalSteps.Add(new ApprovalStep { Order = 1, Name = "HOD", Role = Roles.Hod, ByDepartment = true, Approvers = Blank(s.GetValueOrDefault("HodUsername")), NotifyEmail = Blank(s.GetValueOrDefault("HodEmail")), RequiredApprovals = 1 });
         db.ApprovalSteps.Add(new ApprovalStep { Order = 2, Name = "Dean", Role = Roles.Dean, Approvers = Blank(s.GetValueOrDefault("DeanUsername")), NotifyEmail = Blank(s.GetValueOrDefault("DeanEmail")), RequiredApprovals = 1 });
@@ -47,9 +47,12 @@ public class ApprovalChain
     /// May this person decide at this step for this request? For a by-department step only the HODs of the requester's department
     /// (who also hold the step's role), or, when the department has none, whoever the fallback mode allows.
     /// </summary>
-    public static bool IsEligibleFor(EventRequest e, ApprovalStep step, ClaimsPrincipal u, RoutingContext? ctx)
+    public static bool IsEligibleFor(EventRequest e, ApprovalStep step, ClaimsPrincipal u, RoutingContext? ctx) => IsEligibleFor(e.DepartmentId, e.RequesterUsername, step, u, ctx);
+
+    /// <summary>Same rule for any request type (event, visit, food request).</summary>
+    public static bool IsEligibleFor(int? departmentId, string requester, ApprovalStep step, ClaimsPrincipal u, RoutingContext? ctx)
     {
-        var route = HodRouting.Resolve(e.DepartmentId, e.RequesterUsername, step, ctx);
+        var route = HodRouting.Resolve(departmentId, requester, step, ctx);
         return route.Kind switch
         {
             RouteKind.NotByDepartment or RouteKind.FallbackAnyHod => IsEligible(step, u),
@@ -67,10 +70,21 @@ public class ApprovalChain
             && !Given(e, step).Any(a => a.ApproverUsername.Equals(me, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>Who the request waits for at this step, in words for the details pages (null when the normal role/named rules apply).</summary>
-    public static List<string>? WaitingFor(EventRequest e, ApprovalStep step, RoutingContext? ctx)
+    /// <summary>May this person decide on this visit / food request right now (eligible, not the requester, no vote yet at this step in this round)?</summary>
+    public static bool CanDecide(IFlowEntity e, ApprovalStep step, IEnumerable<FlowDecision> decisions, DateTime since, ClaimsPrincipal u, RoutingContext? ctx)
     {
-        var route = HodRouting.Resolve(e.DepartmentId, e.RequesterUsername, step, ctx);
+        var me = u.Identity?.Name ?? "";
+        return IsEligibleFor(e.DepartmentId, e.RequesterUsername, step, u, ctx)
+            && !e.RequesterUsername.Equals(me, StringComparison.OrdinalIgnoreCase)
+            && !decisions.Any(d => d.Approved && d.StepId == step.Id && d.DecidedAt >= since && d.ApproverUsername.Equals(me, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Who the request waits for at this step, in words for the details pages (null when the normal role/named rules apply).</summary>
+    public static List<string>? WaitingFor(EventRequest e, ApprovalStep step, RoutingContext? ctx) => WaitingFor(e.DepartmentId, e.RequesterUsername, step, ctx);
+
+    public static List<string>? WaitingFor(int? departmentId, string requester, ApprovalStep step, RoutingContext? ctx)
+    {
+        var route = HodRouting.Resolve(departmentId, requester, step, ctx);
         return route.Kind switch
         {
             RouteKind.Department => route.Hods.Select(h => string.IsNullOrWhiteSpace(h.DisplayName) ? h.Username : h.DisplayName!).ToList(),
@@ -80,10 +94,13 @@ public class ApprovalChain
     }
 
     /// <summary>The step a submitted request is waiting at (the first enabled step at or after its stored step; the first step if none stored).</summary>
-    public static ApprovalStep? Current(EventRequest e, List<ApprovalStep> steps)
+    public static ApprovalStep? Current(EventRequest e, List<ApprovalStep> steps) => Current(e.CurrentStepId, steps);
+
+    /// <summary>The step a request waits at (the stored step if it still exists, else the first step).</summary>
+    public static ApprovalStep? Current(int? currentStepId, List<ApprovalStep> steps)
     {
         if (steps.Count == 0) return null;
-        if (e.CurrentStepId is int id)
+        if (currentStepId is int id)
         {
             var at = steps.FirstOrDefault(s => s.Id == id);
             if (at != null) return at;

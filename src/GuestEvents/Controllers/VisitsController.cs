@@ -18,32 +18,58 @@ public class VisitsController : AppController
     private readonly MailService _mail;
     private readonly SettingsService _settings;
     private readonly WorkflowService _wf;
+    private readonly FlowService _flow;
     private readonly DepartmentService _dept;
     private readonly ApprovalChain _chain;
     private readonly KpiPicker _kpi;
-    public VisitsController(AppDb db, MailService mail, SettingsService settings, WorkflowService wf, KpiPicker kpi, DepartmentService dept, ApprovalChain chain) { _dept = dept; _chain = chain; _kpi = kpi; _db = db; _mail = mail; _settings = settings; _wf = wf; }
+    public VisitsController(AppDb db, MailService mail, SettingsService settings, WorkflowService wf, KpiPicker kpi, DepartmentService dept, ApprovalChain chain, FlowService flow) { _flow = flow; _dept = dept; _chain = chain; _kpi = kpi; _db = db; _mail = mail; _settings = settings; _wf = wf; }
 
     public async Task<IActionResult> Index()
     {
         var s = await _settings.AllAsync();
         var ctx = await _chain.RoutingAsync();
+        var cv = await ChainViewAsync();
         var all = await _db.Visits.AsNoTracking().Where(v => v.Status != VisitStatus.Draft || v.RequesterUsername == Username).OrderByDescending(v => v.Date).ToListAsync();
-        return View(all.Where(v => CanSee(s, ctx, v)).ToList());
+        return View(all.Where(v => CanSee(s, ctx, cv, v)).ToList());
     }
 
-    /// <summary>Own visits; Admin and bus coordinators see every submitted one; deciders see the submitted visits they may decide (their department's, or all when no department routing applies).</summary>
-    private bool CanSee(Dictionary<string, string> s, RoutingContext? ctx, ExternalVisit v) =>
-        v.RequesterUsername == Username || (v.Status != VisitStatus.Draft &&
-            (IsAdmin || SettingsService.IsVisitBusUser(s, User) || HodRouting.CanDecideVisit(s, ctx, v.DepartmentId, v.RequesterUsername, User)));
+    /// <summary>The visit approval chain (when Admin set one up) and the visits this person already voted on.</summary>
+    private async Task<(List<ApprovalStep> steps, HashSet<int> voted)> ChainViewAsync()
+    {
+        var steps = await _chain.StepsAsync(true, Flows.Visit);
+        if (steps.Count == 0) return (steps, new());
+        var me = Username.ToLower();
+        var voted = (await _db.FlowDecisions.AsNoTracking().Where(d => d.Flow == Flows.Visit && d.ApproverUsername.ToLower() == me).Select(d => d.RequestId).ToListAsync()).ToHashSet();
+        return (steps, voted);
+    }
+
+    /// <summary>Own visits; Admin and bus coordinators see every submitted one; deciders see the submitted visits they may decide (their department's, or all when no department routing applies). With a Visit chain, the people of its steps (and those who already voted) see them.</summary>
+    private bool CanSee(Dictionary<string, string> s, RoutingContext? ctx, (List<ApprovalStep> steps, HashSet<int> voted) cv, ExternalVisit v)
+    {
+        if (v.RequesterUsername == Username) return true;
+        if (v.Status == VisitStatus.Draft) return false;
+        if (IsAdmin || SettingsService.IsVisitBusUser(s, User)) return true;
+        if (cv.steps.Count == 0) return HodRouting.CanDecideVisit(s, ctx, v.DepartmentId, v.RequesterUsername, User);
+        return cv.voted.Contains(v.Id) || cv.steps.Any(st => ApprovalChain.IsEligibleFor(v.DepartmentId, v.RequesterUsername, st, User, ctx));
+    }
 
     public async Task<IActionResult> Details(int id)
     {
         var s = await _settings.AllAsync();
         var v = await _db.Visits.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
         var ctx = await _chain.RoutingAsync();
-        if (v == null || !CanSee(s, ctx, v)) return NotFound();
+        var cv = await ChainViewAsync();
+        if (v == null || !CanSee(s, ctx, cv, v)) return NotFound();
         ViewBag.Routing = ctx;
-        ViewBag.CanDecide = v.Status == VisitStatus.Submitted && HodRouting.CanDecideVisit(s, ctx, v.DepartmentId, v.RequesterUsername, User);
+        if (cv.steps.Count > 0)
+        {
+            var cur = ApprovalChain.Current(v.CurrentStepId, cv.steps);
+            ViewBag.CanDecide = v.Status == VisitStatus.Submitted && await _flow.CanDecideAsync(Flows.Visit, v, User, ctx);
+            ViewBag.ChainStep = v.Status == VisitStatus.Submitted ? cur : null;
+            ViewBag.ChainWaiting = cur == null ? null : ApprovalChain.WaitingFor(v.DepartmentId, v.RequesterUsername, cur, ctx);
+            ViewBag.ChainCount = cv.steps.Count;
+        }
+        else ViewBag.CanDecide = v.Status == VisitStatus.Submitted && HodRouting.CanDecideVisit(s, ctx, v.DepartmentId, v.RequesterUsername, User);
         ViewBag.CanConfirm = v.Status == VisitStatus.Approved && SettingsService.IsVisitBusUser(s, User);
         return View(v);
     }
@@ -122,8 +148,15 @@ public class VisitsController : AppController
         var s = await _settings.AllAsync();
         var v = await _db.Visits.FindAsync(id);
         if (v == null || v.Status != VisitStatus.Submitted) return NotFound();
-        if (!HodRouting.CanDecideVisit(s, await _chain.RoutingAsync(), v.DepartmentId, v.RequesterUsername, User)) return Forbid();
         var reject = decision == "reject";
+        if (await _flow.HasChainAsync(Flows.Visit))
+        {
+            if (!await _flow.CanDecideAsync(Flows.Visit, v, User)) return Forbid();
+            if (reject && string.IsNullOrWhiteSpace(comment)) { TempData["Error"] = "CommentRequired"; return RedirectToAction(nameof(Details), new { id }); }
+            await _flow.DecideAsync(Flows.Visit, v, User, DisplayName, !reject, comment?.Trim());
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        if (!HodRouting.CanDecideVisit(s, await _chain.RoutingAsync(), v.DepartmentId, v.RequesterUsername, User)) return Forbid();
         if (reject && string.IsNullOrWhiteSpace(comment)) { TempData["Error"] = "CommentRequired"; return RedirectToAction(nameof(Details), new { id }); }
         v.Status = reject ? VisitStatus.Rejected : VisitStatus.Approved;
         v.DecisionBy = DisplayName; v.DecisionComment = comment?.Trim(); v.DecidedAt = DateTime.UtcNow;
@@ -166,6 +199,7 @@ public class VisitsController : AppController
         await _db.SaveChangesAsync();
         await _wf.Audit(Username, "SubmitVisit", $"Visit {v.Id}");
         if (auto) { await SendBusRequest(v, s, "Approval is not required."); return; }
+        if (await _flow.HasChainAsync(Flows.Visit)) { await _flow.StartAsync(Flows.Visit, v); return; }   // Admin's visit approval chain
 
         var ctx = await _chain.RoutingAsync();
         var deptMail = HodRouting.HodsOfDepartment(v.DepartmentId, v.RequesterUsername, ctx)

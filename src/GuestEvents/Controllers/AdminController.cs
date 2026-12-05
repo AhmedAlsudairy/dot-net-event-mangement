@@ -317,15 +317,37 @@ public class AdminController : AppController
     // ---- approval flow: which steps, in which order, who decides, how many approvals ----
     static readonly string[] StepRoles = { Roles.Hod, Roles.Dean, Roles.Staff, Roles.Media, Roles.Research, Roles.Admin };
 
-    public async Task<IActionResult> ApprovalFlow()
+    public async Task<IActionResult> ApprovalFlow(string? flow)
     {
-        ViewBag.Waiting = await _db.Events.AsNoTracking().Where(e => e.Status == EventStatus.Submitted && e.CurrentStepId != null).GroupBy(e => e.CurrentStepId!.Value).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N);
+        flow = Flows.Normalize(flow);
+        ViewBag.Flow = flow;
+        var waiting = new Dictionary<int, int>();
+        void Add(IEnumerable<int?> ids) { foreach (var g in ids.Where(x => x != null).GroupBy(x => x!.Value)) waiting[g.Key] = g.Count(); }
+        if (flow == Flows.Event) Add(await _db.Events.AsNoTracking().Where(e => e.Status == EventStatus.Submitted).Select(e => e.CurrentStepId).ToListAsync());
+        else if (flow == Flows.Visit) Add(await _db.Visits.AsNoTracking().Where(e => e.Status == VisitStatus.Submitted).Select(e => e.CurrentStepId).ToListAsync());
+        else Add(await _db.FoodRequests.AsNoTracking().Where(e => e.Status == FoodStatus.Submitted).Select(e => e.CurrentStepId).ToListAsync());
+        ViewBag.Waiting = waiting;
+        ViewBag.FlowCounts = await _db.ApprovalSteps.AsNoTracking().GroupBy(x => x.Flow).Select(g => new { g.Key, N = g.Count(x => x.Enabled) }).ToDictionaryAsync(x => x.Key, x => x.N);
         var ctx = await _chain.RoutingAsync();
         var deps = await _db.Departments.AsNoTracking().Where(d => d.Active).OrderBy(d => d.NameEn).ToListAsync();
         ViewBag.Global = ctx?.Fallback ?? HodFallbackMode.AnyHod;
         // per active department: how many HODs it has (the flow page shows which ones have none)
         ViewBag.DeptHods = deps.Select(d => (d, ctx != null && ctx.HodsByDepartment.TryGetValue(d.Id, out var l) ? l.Count : 0)).ToList();
-        return View(await _db.ApprovalSteps.AsNoTracking().OrderBy(s => s.Order).ThenBy(s => s.Id).ToListAsync());
+        return View(await _db.ApprovalSteps.AsNoTracking().Where(x => x.Flow == flow).OrderBy(x => x.Order).ThenBy(x => x.Id).ToListAsync());
+    }
+
+    private IActionResult BackToFlow(string? flow) => RedirectToAction(nameof(ApprovalFlow), new { flow = Flows.Normalize(flow) });
+
+    /// <summary>Starts a chain for visits or food requests with one step (HOD of the requester's department), which Admin can then edit.</summary>
+    [HttpPost]
+    public async Task<IActionResult> UseDefaultChain(string flow)
+    {
+        flow = Flows.Normalize(flow);
+        if (flow == Flows.Event || await _db.ApprovalSteps.AnyAsync(x => x.Flow == flow)) return BackToFlow(flow);
+        _db.ApprovalSteps.Add(new ApprovalStep { Flow = flow, Order = 1, Name = "HOD", Role = Roles.Hod, ByDepartment = true, RequiredApprovals = 1 });
+        await _db.SaveChangesAsync();
+        await _wf.Audit(Username, "ApprovalStepAdded", $"{flow} chain started with a HOD step");
+        return BackToFlow(flow);
     }
 
     // ---- Departments: managed here, not taken raw from AD (logic lives in DepartmentService) ----
@@ -366,7 +388,7 @@ public class AdminController : AppController
     }
 
     [HttpPost]
-    public async Task<IActionResult> SaveStep(int id, string name, string? role, string? approvers, int required, string? notifyEmail)
+    public async Task<IActionResult> SaveStep(int id, string? flow, string name, string? role, string? approvers, int required, string? notifyEmail)
     {
         var enabled = Request.Form["enabled"].Contains("true");   // checkbox "true" (+ a hidden "false" so an unticked box still arrives)
         name = (name ?? "").Trim(); approvers = (approvers ?? "").Trim(); notifyEmail = (notifyEmail ?? "").Trim();
@@ -377,39 +399,42 @@ public class AdminController : AppController
         else if (list.Count == 0 && string.IsNullOrEmpty(role)) error = "Choose a role or list at least one person: otherwise nobody could approve this step.";
         else if (required < 1 || required > 20) error = "Approvals needed must be between 1 and 20.";
         else if (list.Count > 0 && required > list.Count) error = $"{required} approvals are needed but only {list.Count} people are listed. Add people or lower the number.";
-        if (error != null) { TempData["Error"] = error; return RedirectToAction(nameof(ApprovalFlow)); }
+        if (error != null) { TempData["Error"] = error; return BackToFlow(flow); }
 
         ApprovalStep? step;
         if (id == 0)
         {
-            var max = await _db.ApprovalSteps.AnyAsync() ? await _db.ApprovalSteps.MaxAsync(s => s.Order) : 0;
-            step = new ApprovalStep { Order = max + 1 };
+            flow = Flows.Normalize(flow);
+            var max = await _db.ApprovalSteps.AnyAsync(x => x.Flow == flow) ? await _db.ApprovalSteps.Where(x => x.Flow == flow).MaxAsync(x => x.Order) : 0;
+            step = new ApprovalStep { Order = max + 1, Flow = flow };
             _db.ApprovalSteps.Add(step);
         }
         else step = await _db.ApprovalSteps.FindAsync(id);
         if (step == null) return NotFound();
-        if (!enabled && step.Enabled && !await CanLeave(step)) return RedirectToAction(nameof(ApprovalFlow));
+        if (!enabled && step.Enabled && !await CanLeave(step)) return BackToFlow(step.Flow);
         step.Name = name; step.Role = string.IsNullOrEmpty(role) ? null : role; step.Approvers = approvers.Length == 0 ? null : approvers;
         step.ByDepartment = Request.Form["byDepartment"].Contains("true");
         var fb = (string?)Request.Form["hodFallback"];
         step.HodFallback = fb is HodFallbackMode.AnyHod or HodFallbackMode.Admin or HodFallbackMode.SkipStep ? fb : null;   // empty = use the global rule
         step.RequiredApprovals = required; step.NotifyEmail = notifyEmail.Length == 0 ? null : notifyEmail; step.Enabled = enabled || id == 0;
         await _db.SaveChangesAsync();
-        await _wf.Audit(Username, id == 0 ? "ApprovalStepAdded" : "ApprovalStepChanged", $"{step.Name}: role {step.Role}, people {step.Approvers}, needs {step.RequiredApprovals}, by department {step.ByDepartment} (no-HOD rule {step.HodFallback ?? "global"}), enabled {step.Enabled}");
-        return RedirectToAction(nameof(ApprovalFlow));
+        await _wf.Audit(Username, id == 0 ? "ApprovalStepAdded" : "ApprovalStepChanged", $"{step.Name}: role {step.Role}, people {step.Approvers}, needs {step.RequiredApprovals}, flow {step.Flow}, by department {step.ByDepartment} (no-HOD rule {step.HodFallback ?? "global"}), enabled {step.Enabled}");
+        return BackToFlow(step.Flow);
     }
 
     [HttpPost]
     public async Task<IActionResult> MoveStep(int id, int dir)
     {
-        var all = await _db.ApprovalSteps.OrderBy(s => s.Order).ThenBy(s => s.Id).ToListAsync();
+        var moved = await _db.ApprovalSteps.FindAsync(id);
+        if (moved == null) return NotFound();
+        var all = await _db.ApprovalSteps.Where(x => x.Flow == moved.Flow).OrderBy(s => s.Order).ThenBy(s => s.Id).ToListAsync();
         var i = all.FindIndex(s => s.Id == id); var j = i + (dir < 0 ? -1 : 1);
-        if (i < 0 || j < 0 || j >= all.Count) return RedirectToAction(nameof(ApprovalFlow));
+        if (i < 0 || j < 0 || j >= all.Count) return BackToFlow(moved.Flow);
         (all[i], all[j]) = (all[j], all[i]);
         for (int k = 0; k < all.Count; k++) all[k].Order = k + 1;   // renumber so the order is always clean
         await _db.SaveChangesAsync();
-        await _wf.Audit(Username, "ApprovalStepMoved", string.Join(" > ", all.Select(s => s.Name)));
-        return RedirectToAction(nameof(ApprovalFlow));
+        await _wf.Audit(Username, "ApprovalStepMoved", $"{moved.Flow}: " + string.Join(" > ", all.Select(s => s.Name)));
+        return BackToFlow(moved.Flow);
     }
 
     [HttpPost]
@@ -417,19 +442,21 @@ public class AdminController : AppController
     {
         var step = await _db.ApprovalSteps.FindAsync(id);
         if (step == null) return NotFound();
-        if (!await CanLeave(step)) return RedirectToAction(nameof(ApprovalFlow));
+        if (!await CanLeave(step)) return BackToFlow(step.Flow);
         _db.ApprovalSteps.Remove(step);
         await _db.SaveChangesAsync();
-        await _wf.Audit(Username, "ApprovalStepDeleted", step.Name);
-        return RedirectToAction(nameof(ApprovalFlow));
+        await _wf.Audit(Username, "ApprovalStepDeleted", $"{step.Flow}: {step.Name}");
+        return BackToFlow(step.Flow);
     }
 
     /// <summary>A step can only be switched off or deleted if no request waits at it and it is not the last active step.</summary>
     private async Task<bool> CanLeave(ApprovalStep step)
     {
-        var waiting = await _db.Events.CountAsync(e => e.Status == EventStatus.Submitted && e.CurrentStepId == step.Id);
+        var waiting = step.Flow == Flows.Visit ? await _db.Visits.CountAsync(e => e.Status == VisitStatus.Submitted && e.CurrentStepId == step.Id)
+            : step.Flow == Flows.Food ? await _db.FoodRequests.CountAsync(e => e.Status == FoodStatus.Submitted && e.CurrentStepId == step.Id)
+            : await _db.Events.CountAsync(e => e.Status == EventStatus.Submitted && e.CurrentStepId == step.Id);
         if (waiting > 0) { TempData["Error"] = $"{waiting} request(s) are waiting at \"{step.Name}\". Wait until they are decided (or ask the approvers to decide), then change this step."; return false; }
-        if (step.Enabled && !await _db.ApprovalSteps.AnyAsync(s => s.Enabled && s.Id != step.Id)) { TempData["Error"] = "At least one approval step must stay active."; return false; }
+        if (step.Flow == Flows.Event && step.Enabled && !await _db.ApprovalSteps.AnyAsync(s => s.Flow == Flows.Event && s.Enabled && s.Id != step.Id)) { TempData["Error"] = "At least one approval step must stay active."; return false; }
         return true;
     }
 

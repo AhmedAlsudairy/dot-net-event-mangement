@@ -21,7 +21,7 @@
         // visits waiting for this person: approvals for approvers, approved ones for bus coordinators
         var vs = await new GuestEvents.Services.SettingsService(Db).AllAsync();
         bool bus = GuestEvents.Services.SettingsService.IsVisitBusUser(vs, User);
-        pendingVisits = await GuestEvents.Services.HodRouting.PendingVisitsAsync(Db, vs, await new GuestEvents.Services.ApprovalChain(Db, new GuestEvents.Services.SettingsService(Db)).RoutingAsync(), User);
+        pendingVisits = await Context.RequestServices.GetRequiredService<GuestEvents.Services.FlowService>().PendingVisitsAsync(User, vs);
         if (bus) pendingVisits += Db.Visits.Count(v => v.Status == VisitStatus.Approved);
     }
     var name = User.FindFirst("display")?.Value ?? User.Identity?.Name ?? "";

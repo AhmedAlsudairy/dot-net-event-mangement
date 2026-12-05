@@ -20,6 +20,7 @@ public class AppDb : DbContext
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<RoleAssignment> RoleAssignments => Set<RoleAssignment>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<FlowDecision> FlowDecisions => Set<FlowDecision>();
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<DepartmentHod> DepartmentHods => Set<DepartmentHod>();
     public DbSet<UserDepartment> UserDepartments => Set<UserDepartment>();
@@ -27,6 +28,7 @@ public class AppDb : DbContext
 
     protected override void OnModelCreating(ModelBuilder b)
     {
+        b.Entity<FlowDecision>().HasIndex(d => new { d.Flow, d.RequestId });
         b.Entity<Department>().HasIndex(d => d.Code).IsUnique();
         b.Entity<DepartmentHod>().HasIndex(h => new { h.DepartmentId, h.Username }).IsUnique();
         b.Entity<UserDepartment>().HasIndex(u => u.Username).IsUnique();

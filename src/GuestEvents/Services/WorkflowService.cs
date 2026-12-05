@@ -70,9 +70,12 @@ public class WorkflowService
     }
 
     /// <summary>The people told about a request at a step: the department's HODs for a by-department step, the named emails otherwise, plus the step's extra address; the admin mailbox if that leaves nobody.</summary>
-    private static List<string> Recipients(EventRequest e, ApprovalStep step, Dictionary<string, string> s, RoutingContext? ctx)
+    private static List<string> Recipients(EventRequest e, ApprovalStep step, Dictionary<string, string> s, RoutingContext? ctx) => Recipients(e.DepartmentId, e.RequesterUsername, step, s, ctx);
+
+    /// <summary>The same audience rule for any request type.</summary>
+    public static List<string> Recipients(int? departmentId, string requester, ApprovalStep step, Dictionary<string, string> s, RoutingContext? ctx)
     {
-        var route = HodRouting.Resolve(e.DepartmentId, e.RequesterUsername, step, ctx);
+        var route = HodRouting.Resolve(departmentId, requester, step, ctx);
         var to = new List<string>();
         switch (route.Kind)
         {

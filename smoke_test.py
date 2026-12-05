@@ -499,5 +499,31 @@ for i in qa("select Id from DepartmentHods"): adm.post("/Admin/DeptRemoveHod", {
 adm.post("/Admin/DeptSettings", {"hodFallback": "AnyHod", "canChoose": "false"}, "/Admin/Departments")
 check("department mappings cleaned up", q("select count(*) from DepartmentHods")[0] == 0 and q("select count(*) from UserDepartments")[0] == 0)
 
+# --- approval chains for visits (bus) and food requests
+print("\n# visit and food chains")
+s, h, _ = adm.get("/Admin/ApprovalFlow?flow=Visit"); check("visit flow page shows the default rule", "Using the default rule" in h)
+adm.post("/Admin/UseDefaultChain", {"flow": "Visit"}, "/Admin/ApprovalFlow?flow=Visit")
+check("visit chain started", q("select count(*) from ApprovalSteps where Flow='Visit'")[0] == 1)
+vf2 = dict(vf, Name="Chain visit", Id="0")
+s, h, url = staff.multipart("/Visits/Save", vf2, "/Visits/Create"); v2 = int(url.rstrip("/").split("/")[-1])
+check("visit waits at the chain step", q("select Status, CurrentStepId from Visits where Id=?", v2)[0] == 1 and q("select CurrentStepId from Visits where Id=?", v2)[0] is not None)
+s, h, _ = dean.get(f"/Visits/Details/{v2}"); check("dean (not in the visit chain) cannot open it", s == 404 or "Denied" in _ or "Login" in _, str(s))
+hod.post(f"/Visits/Decide/{v2}", {"decision": "approve", "comment": ""}, f"/Visits/Details/{v2}")
+check("chain approver approves the visit", q("select Status from Visits where Id=?", v2)[0] == 2)
+check("visit decision stored", q("select count(*) from FlowDecisions where Flow='Visit' and RequestId=?", v2)[0] == 1)
+# food
+adm.post("/Admin/UseDefaultChain", {"flow": "Food"}, "/Admin/ApprovalFlow?flow=Food")
+ev = q("select Id from Events where Status=2 and RequesterUsername='staff' order by Id limit 1")[0]
+s, h, url = staff.post("/Food/Create", {"EventRequestId": str(ev), "People": "7", "Meal": "Lunch", "DeliveryTime": "12:00", "Location": "Hall", "Notes": "chain"}, f"/Food/Create?eventId={ev}")
+fid = q("select Id from FoodRequests where Notes='chain'")[0]
+check("food request waits for the chain", q("select Status from FoodRequests where Id=?", fid)[0] == 0 and q("select CurrentStepId from FoodRequests where Id=?", fid)[0] is not None)
+s, h, _ = hod.get("/Food"); check("chain approver sees the food request", s == 200 and "chain" in h, str(s))
+s, h, _ = staff.get("/Food"); check("requester cannot open the food page", "Denied" in _ or "Login" in _ or s in (403, 404), _)
+hod.post(f"/Food/Decide/{fid}", {"decision": "approve", "comment": ""}, "/Food")
+check("food request confirmed by the chain", q("select Status from FoodRequests where Id=?", fid)[0] == 1)
+# clean up: remove the visit and food steps (back to the default rules)
+for (sid,) in qa("select Id from ApprovalSteps where Flow<>'Event'"): adm.post(f"/Admin/DeleteStep?id={sid}", {}, "/Admin/ApprovalFlow")
+check("visit/food chains removed", q("select count(*) from ApprovalSteps where Flow<>'Event'")[0] == 0)
+
 print("\nFAILED:", fails)
 sys.exit(1 if fails else 0)

@@ -365,9 +365,29 @@ public class DepartmentService
             await db.Database.ExecuteSqlRawAsync("IF COL_LENGTH('Events','DepartmentId') IS NULL ALTER TABLE Events ADD DepartmentId INT NULL");
             await db.Database.ExecuteSqlRawAsync("IF COL_LENGTH('Visits','DepartmentId') IS NULL ALTER TABLE Visits ADD DepartmentId INT NULL");
             await db.Database.ExecuteSqlRawAsync("IF COL_LENGTH('ApprovalSteps','ByDepartment') IS NULL BEGIN ALTER TABLE ApprovalSteps ADD ByDepartment BIT NOT NULL DEFAULT 0; EXEC('UPDATE ApprovalSteps SET ByDepartment = 1 WHERE Role = ''HOD''') END");
+            await db.Database.ExecuteSqlRawAsync("IF COL_LENGTH('ApprovalSteps','Flow') IS NULL ALTER TABLE ApprovalSteps ADD Flow NVARCHAR(10) NOT NULL DEFAULT 'Event'");
+            await db.Database.ExecuteSqlRawAsync("IF COL_LENGTH('Visits','CurrentStepId') IS NULL ALTER TABLE Visits ADD CurrentStepId INT NULL; IF COL_LENGTH('Visits','StepStartedAt') IS NULL ALTER TABLE Visits ADD StepStartedAt DATETIME2 NULL");
+            await db.Database.ExecuteSqlRawAsync("IF COL_LENGTH('FoodRequests','CurrentStepId') IS NULL ALTER TABLE FoodRequests ADD CurrentStepId INT NULL; IF COL_LENGTH('FoodRequests','StepStartedAt') IS NULL ALTER TABLE FoodRequests ADD StepStartedAt DATETIME2 NULL; IF COL_LENGTH('FoodRequests','DepartmentId') IS NULL ALTER TABLE FoodRequests ADD DepartmentId INT NULL; IF COL_LENGTH('FoodRequests','RequesterUsername') IS NULL BEGIN ALTER TABLE FoodRequests ADD RequesterUsername NVARCHAR(MAX) NOT NULL DEFAULT ''; EXEC('UPDATE f SET RequesterUsername = e.RequesterUsername, DepartmentId = e.DepartmentId FROM FoodRequests f JOIN Events e ON e.Id = f.EventRequestId') END");
+            await db.Database.ExecuteSqlRawAsync("IF OBJECT_ID(N'FlowDecisions') IS NULL CREATE TABLE FlowDecisions (Id INT IDENTITY PRIMARY KEY, Flow NVARCHAR(10) NOT NULL, RequestId INT NOT NULL, StepId INT NULL, StepName NVARCHAR(MAX) NULL, ApproverUsername NVARCHAR(MAX) NOT NULL, ApproverName NVARCHAR(MAX) NOT NULL, Approved BIT NOT NULL, Comment NVARCHAR(MAX) NULL, DecidedAt DATETIME2 NOT NULL); IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='IX_FlowDecisions_Flow_RequestId') CREATE INDEX IX_FlowDecisions_Flow_RequestId ON FlowDecisions(Flow, RequestId)");
             await db.Database.ExecuteSqlRawAsync("IF COL_LENGTH('ApprovalSteps','HodFallback') IS NULL ALTER TABLE ApprovalSteps ADD HodFallback NVARCHAR(10) NULL");
             return;
         }
+        if (db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM pragma_table_info('ApprovalSteps') WHERE name='Flow'").AsEnumerable().First() == 0)
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE ApprovalSteps ADD COLUMN Flow TEXT NOT NULL DEFAULT 'Event'");
+        if (db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM pragma_table_info('Visits') WHERE name='CurrentStepId'").AsEnumerable().First() == 0)
+        {
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE Visits ADD COLUMN CurrentStepId INTEGER NULL");
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE Visits ADD COLUMN StepStartedAt TEXT NULL");
+        }
+        if (db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM pragma_table_info('FoodRequests') WHERE name='CurrentStepId'").AsEnumerable().First() == 0)
+        {
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE FoodRequests ADD COLUMN CurrentStepId INTEGER NULL");
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE FoodRequests ADD COLUMN StepStartedAt TEXT NULL");
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE FoodRequests ADD COLUMN DepartmentId INTEGER NULL");
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE FoodRequests ADD COLUMN RequesterUsername TEXT NOT NULL DEFAULT ''");
+            await db.Database.ExecuteSqlRawAsync("UPDATE FoodRequests SET RequesterUsername = COALESCE((SELECT RequesterUsername FROM Events WHERE Events.Id = FoodRequests.EventRequestId), ''), DepartmentId = (SELECT DepartmentId FROM Events WHERE Events.Id = FoodRequests.EventRequestId)");
+        }
+        await db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS FlowDecisions (Id INTEGER PRIMARY KEY AUTOINCREMENT, Flow TEXT NOT NULL, RequestId INTEGER NOT NULL, StepId INTEGER NULL, StepName TEXT NULL, ApproverUsername TEXT NOT NULL, ApproverName TEXT NOT NULL, Approved INTEGER NOT NULL, Comment TEXT NULL, DecidedAt TEXT NOT NULL); CREATE INDEX IF NOT EXISTS IX_FlowDecisions_Flow_RequestId ON FlowDecisions(Flow, RequestId)");
         if (db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM pragma_table_info('ApprovalSteps') WHERE name='HodFallback'").AsEnumerable().First() == 0)
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE ApprovalSteps ADD COLUMN HodFallback TEXT NULL");
         await db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS Departments (Id INTEGER PRIMARY KEY AUTOINCREMENT, NameEn TEXT NOT NULL, NameAr TEXT NOT NULL, Code TEXT NOT NULL, Active INTEGER NOT NULL, AdAliases TEXT NULL); CREATE UNIQUE INDEX IF NOT EXISTS IX_Departments_Code ON Departments(Code)");

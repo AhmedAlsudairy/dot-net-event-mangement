@@ -78,6 +78,39 @@ public class EventRequest
 }
 
 /// <summary>One step of the event approval chain. Steps run in Order; a step is done when RequiredApprovals different eligible people approved it.</summary>
+/// <summary>The request types that have their own configurable approval chain.</summary>
+public static class Flows
+{
+    public const string Event = "Event", Visit = "Visit", Food = "Food";
+    public static readonly string[] All = { Event, Visit, Food };
+    public static string Normalize(string? f) => f == Visit ? Visit : f == Food ? Food : Event;
+}
+
+/// <summary>A request that can wait at a step of an approval chain (visit, food request).</summary>
+public interface IFlowEntity
+{
+    int Id { get; }
+    int? DepartmentId { get; }
+    string RequesterUsername { get; }
+    int? CurrentStepId { get; set; }
+    DateTime? StepStartedAt { get; set; }
+}
+
+/// <summary>One decision on a visit or a food request at an approval step (events keep theirs in Approvals).</summary>
+public class FlowDecision
+{
+    public int Id { get; set; }
+    [StringLength(10)] public string Flow { get; set; } = "";
+    public int RequestId { get; set; }
+    public int? StepId { get; set; }
+    public string? StepName { get; set; }
+    public string ApproverUsername { get; set; } = "";
+    public string ApproverName { get; set; } = "";
+    public bool Approved { get; set; }
+    public string? Comment { get; set; }
+    public DateTime DecidedAt { get; set; } = DateTime.UtcNow;
+}
+
 public class ApprovalStep
 {
     public int Id { get; set; }
@@ -97,6 +130,8 @@ public class ApprovalStep
     public bool ByDepartment { get; set; }
     /// <summary>What happens when the requester's department has no HOD: AnyHod, Admin or SkipStep. Null = use the global setting HodFallback.</summary>
     [StringLength(10)] public string? HodFallback { get; set; }
+    /// <summary>Which request type this step belongs to: Event, Visit (bus) or Food. Each has its own chain.</summary>
+    [StringLength(10)] public string Flow { get; set; } = Flows.Event;
 }
 
 public class Approval
@@ -162,7 +197,7 @@ public class Evaluation
     [StringLength(100)] public string DeviceHash { get; set; } = ""; // salt B, evaluation only
 }
 
-public class FoodRequest
+public class FoodRequest : IFlowEntity
 {
     public int Id { get; set; }
     public int EventRequestId { get; set; }
@@ -174,6 +209,11 @@ public class FoodRequest
     public string? Notes { get; set; }
     public FoodStatus Status { get; set; } = FoodStatus.Submitted;
     public string RequestedBy { get; set; } = "";
+    /// <summary>Username of the event's requester and the event's department (copied when the food request is made), for approval routing.</summary>
+    public string RequesterUsername { get; set; } = "";
+    public int? DepartmentId { get; set; }
+    public int? CurrentStepId { get; set; }
+    public DateTime? StepStartedAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
@@ -181,7 +221,7 @@ public class FoodRequest
 public enum VisitStatus { Draft, Submitted, Approved, Rejected, BusConfirmed }
 
 /// <summary>An external (off-campus) student visit for which staff request a bus.</summary>
-public class ExternalVisit
+public class ExternalVisit : IFlowEntity
 {
     public int Id { get; set; }
     [Required, StringLength(200)] public string Name { get; set; } = "";
@@ -212,6 +252,9 @@ public class ExternalVisit
     public DateTime? DecidedAt { get; set; }
     /// <summary>Filled by the admin when the bus is confirmed (bus number, driver, ...).</summary>
     public string? BusDetails { get; set; }
+    /// <summary>The approval step a submitted visit waits at (only when Admin set up a Visit chain).</summary>
+    public int? CurrentStepId { get; set; }
+    public DateTime? StepStartedAt { get; set; }
 
     /// <summary>The KPI (from the KPI dashboard) this visit helps, with a snapshot of its label.</summary>
     public int? KpiId { get; set; }

@@ -22,6 +22,7 @@ public sealed class TestApp : IDisposable
     public ApprovalChain Chain { get; }
     public DepartmentService Depts { get; }
     public WorkflowService Wf { get; }
+    public FlowService Flow { get; }
 
     sealed class Env : IWebHostEnvironment
     {
@@ -41,7 +42,9 @@ public sealed class TestApp : IDisposable
         Depts = new DepartmentService(Db, audit);
         var cfg = new ConfigurationBuilder().Build();
         var mail = new MailService(new ConnectionConfig(Db, cfg, DataProtectionProvider.Create("tests")), Db, NullLogger<MailService>.Instance);
+        var wfMail = mail;
         Wf = new WorkflowService(Db, Settings, mail, new QrService(cfg), new ImageService(new Env()), cfg, new Env(), Chain, audit);
+        Flow = new FlowService(Db, Settings, mail, Chain, audit, Wf);
         ApprovalChain.EnsureDefaultsAsync(Db, Settings).GetAwaiter().GetResult();
     }
 
@@ -65,6 +68,32 @@ public sealed class TestApp : IDisposable
         Db.Events.Add(e); await Db.SaveChangesAsync();
         await Wf.Submit(e, requester);
         return await Db.Events.Include(x => x.Approvals).AsNoTracking().FirstAsync(x => x.Id == e.Id);
+    }
+
+    public async Task Steps(string flow, params (string name, string role, bool byDept)[] steps)
+    {
+        int i = 1;
+        foreach (var (n, r, b) in steps) Db.ApprovalSteps.Add(new ApprovalStep { Flow = flow, Order = i++, Name = n, Role = r, ByDepartment = b, RequiredApprovals = 1 });
+        await Db.SaveChangesAsync();
+    }
+
+    public async Task<ExternalVisit> Visit(string requester, Department? d)
+    {
+        var v = new ExternalVisit { Name = "Trip", Destination = "Museum", Date = DateTime.Today.AddDays(10), DepartureTime = new TimeSpan(8, 0, 0), ReturnTime = new TimeSpan(12, 0, 0), PickupLocation = "Gate", StudentCount = 10, StaffCount = 1,
+            SupervisorName = "S", SupervisorPhone = "1", RequesterUsername = requester, RequesterName = requester, DepartmentId = d?.Id, Status = VisitStatus.Submitted, SubmittedAt = DateTime.UtcNow };
+        Db.Visits.Add(v); await Db.SaveChangesAsync();
+        await Flow.StartAsync(Flows.Visit, v);
+        return v;
+    }
+
+    public async Task<FoodRequest> Food(string requester, Department? d)
+    {
+        var e = await Submitted(requester, d);
+        var f = new FoodRequest { EventRequestId = e.Id, People = 5, Meal = MealType.Lunch, DeliveryTime = new TimeSpan(11, 0, 0), Location = "Hall", RequesterUsername = requester, DepartmentId = d?.Id };
+        Db.FoodRequests.Add(f); await Db.SaveChangesAsync();
+        f.EventRequest = await Db.Events.FindAsync(e.Id);
+        await Flow.StartAsync(Flows.Food, f);
+        return f;
     }
 
     public Task<RoutingContext?> Ctx() => Chain.RoutingAsync();

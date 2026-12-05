@@ -44,6 +44,7 @@ builder.Services.AddScoped<SettingsService>();
 builder.Services.AddScoped<MailService>();
 builder.Services.AddScoped<ApprovalChain>();
 builder.Services.AddScoped<DepartmentService>();
+builder.Services.AddScoped<FlowService>();
 builder.Services.AddScoped<AuditService>();
 builder.Services.AddScoped<WorkflowService>();
 builder.Services.AddSingleton<ImageService>();

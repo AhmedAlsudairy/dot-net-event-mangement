@@ -110,7 +110,7 @@ Visit approvers and bus coordinators are chosen in **Settings > External visits 
 | `/Events/Poster/{id}`, `/Events/Screen/{id}` | Staff, Admin | Printable QR poster, venue screen (rotating QR) |
 | `/Approvals` | anyone who may decide at a step | Requests waiting at a step the person may decide (and has not decided yet). The event is confirmed only after the last step approves |
 | `/Food/Create?eventId=` | event owner, Admin | Food request for an approved event |
-| `/Food` | Admin | Confirm or reject food requests |
+| `/Food` | Admin; approvers of the food chain | Confirm or reject food requests (Admin), or approve / reject the ones waiting at your step |
 
 ### External visits
 | Route | Who | Purpose |
@@ -135,7 +135,7 @@ Visit approvers and bus coordinators are chosen in **Settings > External visits 
 | `/Reports/ExportEvents`, `/Reports/ExportVisits`, `/Reports/ExportEvaluations`, `/Reports/ExportAttendance/{id}` | Excel downloads (events with approval history, visits, evaluations, one event's attendance); the KPI report is `/Kpi/Reports/Export` |
 | `/Admin/Settings`, `/Admin/UploadLogo`, `/Admin/RemoveLogo` | Settings tabs (Name, Recipients, External visits, Research, Sign-in help, Approval and check-in, QR and public page, Event image, Evaluation, Email templates, Audit log, Display) and the logo card |
 | `/Admin/Appearance`, `/Admin/AppearanceCss`, `/Admin/UploadFont`, `/Admin/DeleteFont` | Colours and ready-made themes, light / dark mode, corners, fonts (built-in or imported) and text size, with a live preview |
-| `/Admin/ApprovalFlow` | The approval chain: steps, order, who decides, approvals needed, extra email, on/off |
+| `/Admin/ApprovalFlow?flow=Event\|Visit\|Food` | The approval chains (one per request type): steps, order, who decides, approvals needed, extra email, no-HOD rule, on/off; start or remove a custom chain for visits and food |
 | `/Admin/Departments` | Departments (names, codes, AD aliases), unmapped AD values, HODs per department, user overrides, the no-HOD fallback rule and the "requesters choose" switch |
 | `/Admin/RolesPage` | Access and roles: a card per role (who has it, events side, KPI permissions), add or remove people, department for the KPI officer, KPI role comparison |
 | `/Admin/Connections` | LDAP and email: defaults, tests, fetch groups, members, per-role preview, direct assignment |

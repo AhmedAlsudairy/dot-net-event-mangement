@@ -121,8 +121,12 @@ The home page shows a setup checklist until the basics are done.
 ### Admin menu at a glance
 **Reports & Excel · Food request · Settings · Appearance · Approval flow · Access & roles · LDAP & Email · KPI entities · Import KPIs (Excel) · Audit log · Notifications.**
 
-### Approval flow (who approves events)
-Open **Admin > Approval flow**. Each card is one step; steps run from top to bottom.
+### Approval flow (who approves requests)
+Open **Admin > Approval flow**. It has **one chain for each kind of request**: **Event requests**, **Bus requests (visits)** and **Food requests**; pick the tab. Event requests always have a chain (default: HOD, then Dean). Visits and food requests use their **default rule** until you press **Start a custom chain** on their tab:
+- **Visits, default rule:** the approvers in Settings > External visits (or any HOD; with departments set up, the department's HODs). **Food, default rule:** an Admin confirms or rejects on the Food requests page.
+- **With a custom chain** each step works exactly like an event step (role, named people or the requester's department HOD, several approvals, extra email, no-HOD rule). After the **last step** a visit becomes *Approved* and the bus coordinators are asked, and a food request becomes *Confirmed* and the admin mailbox is told. A rejection (comment required) ends the request. Visit approvers decide on the visit page; food approvers on **Food requests** (they also see it on the home page). An Admin can still confirm or reject any food request.
+- To go back to the default rule delete the chain's steps (not possible while requests wait at a step).
+Each card below is one step; steps run from top to bottom.
 - **Step name** is shown to everyone. **Role** lets everyone with that role decide. **Or only these people** lists emails or usernames; if you fill it in, only they can decide and the role is ignored. They still need a role in the system to sign in (for example Staff).
 - **Approvals needed**: how many different people must approve before it moves on (for example 2 of 3 committee members; the number cannot be larger than the people listed).
 - **Extra email**: told when a request arrives (people listed by email are always told; with none the admin mailbox is told).
