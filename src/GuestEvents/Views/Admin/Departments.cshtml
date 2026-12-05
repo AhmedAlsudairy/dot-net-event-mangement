@@ -25,12 +25,11 @@
     {
         <div class="col-6 col-lg-3"><div class="border rounded p-2 h-100 d-flex gap-2 align-items-start @(ok ? "border-success" : "border-warning")">
             <i class="bi @(ok ? "bi-check-circle-fill text-success" : "bi-exclamation-circle text-warning") mt-1"></i>
-            <div><div class="fw-semibold small">@label</div><div class="text-muted small">@note</div></div></div></div>
+            <div><div class="fw-semibold small">@label</div><div class="text-muted small" dir="auto"><bdi>@note</bdi></div></div></div></div>
     }
 </div>
 @if (routed == 0) { <div class="alert alert-warning small"><i class="bi bi-exclamation-triangle"></i> @L.T("No approval step routes by department yet, so every HOD still sees every request. Tick \"Route by department\" on the HOD step.", "لا توجد خطوة موافقة موجّهة حسب القسم بعد، لذا يرى كل رئيس قسم كل الطلبات. فعّل \"التوجيه حسب القسم\" في خطوة الرئيس.") <a asp-action="ApprovalFlow">@L.T("Open Approval flow", "فتح مسار الموافقات")</a></div> }
 @if (TempData["Error"] != null) { <div class="alert alert-danger"><i class="bi bi-exclamation-triangle"></i> @L[(string)TempData["Error"]!]</div> }
-@if (TempData["Saved"] != null) { <div class="alert alert-success py-2"><i class="bi bi-check-circle"></i> @L["Saved"]</div> }
 
 <div class="card mb-3"><div class="card-header"><i class="bi bi-sliders"></i>@L.T("Routing rules", "قواعد التوجيه")</div><div class="card-body">
     <form method="post" asp-action="DeptSettings" class="row g-3 align-items-end">

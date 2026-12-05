@@ -173,7 +173,7 @@ $env:Auth__Mode = 'Dev'; $env:Auth__LoginsPerMinutePerIp = '1000'
 dotnet run --project src\GuestEvents --urls https://localhost:7100
 ```
 
-then, in another window from the repo folder, `python smoke_test.py`. **You should see** about 285 `PASS` lines and `FAILED: 0`.
+then, in another window from the repo folder, `python smoke_test.py`. **You should see** about 300 `PASS` lines and `FAILED: 0` (the KPI-picker check is skipped when the KPI Excel has not been imported).
 
 To test while you keep using your own copy, start a **second** instance on another port with its own databases and point the test at it (`ConnectionStrings__Default` and `ConnectionStrings__Kpi` set to files outside `App_Data`):
 

@@ -34,7 +34,7 @@ Linux / macOS:
 
 Dev mode has built-in test accounts, all with password `dev`: `staff`, `staff2`, `hod`, `hod2`, `dean`, `media`, `research`, `kpi` (all-round KPI team), `kpimanager`, `kpieditor`, `kpiofficer`, `kpiviewer` and `admin`. The sign-in page lists them: click one to sign in. SQLite databases are created in `App_Data/` (`events.db` and `kpi_dashboard.db`). **Never use Dev mode on a server people can reach.**
 
-`python smoke_test.py` runs the end-to-end check (about 285 checks) against a running dev instance. Start that instance with `Auth__LoginsPerMinutePerIp=1000` and a fresh database; to test beside a copy you are using, start a second instance on another port with its own databases (`ConnectionStrings__Default`, `ConnectionStrings__Kpi`) and run `SMOKE_BASE=https://localhost:7101 SMOKE_DB=<path to that events.db> python smoke_test.py`.
+`python smoke_test.py` runs the end-to-end check (about 300 checks) against a running dev instance. Start that instance with `Auth__LoginsPerMinutePerIp=1000` and a fresh database; to test beside a copy you are using, start a second instance on another port with its own databases (`ConnectionStrings__Default`, `ConnectionStrings__Kpi`) and run `SMOKE_BASE=https://localhost:7101 SMOKE_DB=<path to that events.db> python smoke_test.py`.
 
 ## Departments and HODs
 Admin > **Departments** manages departments, their AD values, HODs and user overrides. A guided checklist on the page shows what is left to set up. See the [user guide](docs/USER-GUIDE.md#departments-and-department-hods) and [setup guide](docs/SETUP.md).

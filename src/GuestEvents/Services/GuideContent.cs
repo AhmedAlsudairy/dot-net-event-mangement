@@ -44,18 +44,18 @@ public static class GuideContent
                 "إذا طال انتظار الطلب (افتراضياً يومان عمل، من الأحد إلى الخميس) تُرسل رسالة تذكير." })),
         ["departments"] = (
             new("Setting up departments and their HODs", new[] {
-                "**1. Add the departments** (English and Arabic name, a short code). In **AD values** type the department text your directory uses, for example *Information Technology*, so people are matched automatically.",
-                "**2. Map the unmapped values**: the yellow box lists department texts found on requests or at sign-in that match nothing. Pick a department and press **Add** to link them.",
-                "**3. Add the HOD(s)** of each department by username or email. A department can have several; set \"approvals needed\" in the Approval flow to require more than one.",
-                "**4. Check the HOD step** in **Approval flow**: *Route by department* must be ticked. Then a request goes only to its own department's HODs.",
-                "**5. Choose what happens when a department has no HOD**: any HOD (as before), only Admin, or skip the step. A step can override this choice.",
+                "**Add the departments** (English and Arabic name, a short code). In **AD values** type the department text your directory uses, for example 'Information Technology', so people are matched automatically.",
+                "**Map the unmapped values**: the yellow box lists department texts found on requests or at sign-in that match nothing. Pick a department and press **Add** to link them.",
+                "**Add the HOD(s)** of each department by username or email. A department can have several; set \"approvals needed\" in the Approval flow to require more than one.",
+                "**Check the HOD step** in **Approval flow**: 'Route by department' must be ticked. Then a request goes only to its own department's HODs.",
+                "**Choose what happens when a department has no HOD**: any HOD (as before), only Admin, or skip the step. A step can override this choice.",
                 "People whose department cannot be found can be given an **override**, or you can let requesters **choose** the department on the form." }),
             new("إعداد الأقسام ورؤسائها", new[] {
-                "**١. أضف الأقسام** (الاسم بالعربية والإنجليزية ورمز قصير). في **قيم AD** اكتب نص القسم كما يظهر في الدليل مثل *Information Technology* ليُطابَق الأشخاص تلقائياً.",
-                "**٢. اربط القيم غير المربوطة**: يعرض المربع الأصفر نصوص الأقسام التي ظهرت في الطلبات أو عند الدخول ولا تطابق شيئاً. اختر قسماً واضغط **إضافة**.",
-                "**٣. أضف رئيس (رؤساء) كل قسم** باسم المستخدم أو البريد. يمكن أن يكون للقسم عدة رؤساء، وحدّد \"عدد الموافقات\" في مسار الموافقات إن أردت أكثر من موافقة.",
-                "**٤. راجع خطوة رئيس القسم** في **مسار الموافقات**: يجب تفعيل *التوجيه حسب القسم*. عندها يذهب الطلب إلى رؤساء قسمه فقط.",
-                "**٥. اختر ما يحدث عندما لا يكون للقسم رئيس**: أي رئيس قسم (كما كان)، أو المدير فقط، أو تخطي الخطوة. ويمكن لكل خطوة أن تخالف هذا الاختيار.",
+                "**أضف الأقسام** (الاسم بالعربية والإنجليزية ورمز قصير). في **قيم AD** اكتب نص القسم كما يظهر في الدليل مثل 'Information Technology' ليُطابَق الأشخاص تلقائياً.",
+                "**اربط القيم غير المربوطة**: يعرض المربع الأصفر نصوص الأقسام التي ظهرت في الطلبات أو عند الدخول ولا تطابق شيئاً. اختر قسماً واضغط **إضافة**.",
+                "**أضف رئيس (رؤساء) كل قسم** باسم المستخدم أو البريد. يمكن أن يكون للقسم عدة رؤساء، وحدّد \"عدد الموافقات\" في مسار الموافقات إن أردت أكثر من موافقة.",
+                "**راجع خطوة رئيس القسم** في **مسار الموافقات**: يجب تفعيل 'التوجيه حسب القسم'. عندها يذهب الطلب إلى رؤساء قسمه فقط.",
+                "**اختر ما يحدث عندما لا يكون للقسم رئيس**: أي رئيس قسم (كما كان)، أو المدير فقط، أو تخطي الخطوة. ويمكن لكل خطوة أن تخالف هذا الاختيار.",
                 "يمكن تحديد **قسم يدوي** لمن لا يُعثر على قسمه، أو السماح لمقدّم الطلب بـ **اختيار** القسم في النموذج." })),
         ["food-create"] = (
             new("Ordering food for the event", new[] {

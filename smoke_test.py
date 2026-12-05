@@ -277,7 +277,11 @@ s, h, _ = admin.get("/Admin/Settings"); check("settings has the audit retention 
 for form in ("/Events/Create", "/Visits/Create"):
     s, h, _ = staff.get(form)
     check("KPI picker on " + form, 'id="kpiPicker"' in h and 'class="kpi-data"' in h and "Which KPI does this help?" in h and 'name="KpiId"' in h)
-s, h, _ = staff.get("/Events/Create"); check("KPI picker lists real KPI codes (not row numbers)", '"sn":"1.1.1.1"' in h or '"sn":"2.1.1.1"' in h)
+_kdb = os.path.join(os.path.dirname(DB), "kpi_dashboard.db")
+_has_kpis = os.path.exists(_kdb) and sqlite3.connect(_kdb).execute("select count(*) from Kpis where Sn in ('1.1.1.1','2.1.1.1')").fetchone()[0] > 0
+s, h, _ = staff.get("/Events/Create")
+if _has_kpis: check("KPI picker lists real KPI codes (not row numbers)", '"sn":"1.1.1.1"' in h or '"sn":"2.1.1.1"' in h)
+else: print("SKIP KPI picker check (no KPIs imported in this database)")
 # --- appearance: colours, dark mode, corner style (Admin only)
 s, h, _ = admin.get("/Admin/Appearance"); check("appearance page (admin)", s == 200 and "Ready-made themes" in h and 'id="themePreview"' in h)
 s, h, u = staff.get("/Admin/Appearance"); check("appearance page denied to staff", "/Account/Denied" in u or s in (401, 403))
