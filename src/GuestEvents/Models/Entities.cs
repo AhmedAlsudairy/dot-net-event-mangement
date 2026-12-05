@@ -95,6 +95,8 @@ public class ApprovalStep
     public bool Enabled { get; set; } = true;
     /// <summary>For HOD steps: the request goes only to the HOD(s) of the requester's department (see DepartmentHod). Default true for steps whose role is HOD.</summary>
     public bool ByDepartment { get; set; }
+    /// <summary>What happens when the requester's department has no HOD: AnyHod, Admin or SkipStep. Null = use the global setting HodFallback.</summary>
+    [StringLength(10)] public string? HodFallback { get; set; }
 }
 
 public class Approval

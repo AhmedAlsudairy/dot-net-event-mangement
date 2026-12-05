@@ -485,6 +485,14 @@ check("user override wins over the AD value", q("select DepartmentId from Events
 check("skip fallback moved the request to the Dean step and audited it", step_of(e5)[0] == "Dean" and q("select count(*) from AuditLogs where Action='StepSkipped'")[0] >= 1, str(step_of(e5)))
 check("department changes are audited", q("select count(*) from AuditLogs where Category='Admin' and Action in ('DepartmentSaved','DepartmentHodAdded','UserDepartmentSet')")[0] >= 5)
 
+# per-step fallback: the HOD step says "Admin" while the global rule is AnyHod
+hs = q("select Id,Name,Role,Approvers,RequiredApprovals,NotifyEmail from ApprovalSteps where Role='HOD'")
+adm.post("/Admin/SaveStep", {"id": str(hs[0]), "name": hs[1], "role": "HOD", "approvers": "", "required": "1", "notifyEmail": "", "enabled": "true", "byDepartment": "true", "hodFallback": "Admin"}, "/Admin/ApprovalFlow")
+check("step fallback saved", q("select HodFallback from ApprovalSteps where Id=?", hs[0])[0] == "Admin")
+s, h, _ = adm.get("/Admin/ApprovalFlow"); check("flow page shows departments without HOD", "When the department has no HOD" in h)
+adm.post("/Admin/SaveStep", {"id": str(hs[0]), "name": hs[1], "role": "HOD", "approvers": "", "required": "1", "notifyEmail": "", "enabled": "true", "byDepartment": "true", "hodFallback": ""}, "/Admin/ApprovalFlow")
+check("step fallback cleared", q("select HodFallback from ApprovalSteps where Id=?", hs[0])[0] in (None, ""))
+
 # clean up so later runs and other tests start clean
 for i in qa("select Id from UserDepartments"): adm.post("/Admin/UserDeptRemove", {"id": str(i[0])}, "/Admin/Departments")
 for i in qa("select Id from DepartmentHods"): adm.post("/Admin/DeptRemoveHod", {"id": str(i[0])}, "/Admin/Departments")

@@ -95,7 +95,7 @@ public static class HodRouting
         if (ctx == null || !step.ByDepartment) return new(RouteKind.NotByDepartment, new());
         var hods = HodsFor(departmentId, requester, step, ctx);
         if (hods.Count > 0) return new(RouteKind.Department, hods);
-        return new(HodFallbackMode.Normalize(ctx.Fallback) switch
+        return new(HodFallbackMode.Normalize(string.IsNullOrEmpty(step.HodFallback) ? ctx.Fallback : step.HodFallback) switch
         {
             HodFallbackMode.Admin => RouteKind.FallbackAdmin,
             HodFallbackMode.SkipStep => RouteKind.FallbackSkip,
@@ -365,8 +365,11 @@ public class DepartmentService
             await db.Database.ExecuteSqlRawAsync("IF COL_LENGTH('Events','DepartmentId') IS NULL ALTER TABLE Events ADD DepartmentId INT NULL");
             await db.Database.ExecuteSqlRawAsync("IF COL_LENGTH('Visits','DepartmentId') IS NULL ALTER TABLE Visits ADD DepartmentId INT NULL");
             await db.Database.ExecuteSqlRawAsync("IF COL_LENGTH('ApprovalSteps','ByDepartment') IS NULL BEGIN ALTER TABLE ApprovalSteps ADD ByDepartment BIT NOT NULL DEFAULT 0; EXEC('UPDATE ApprovalSteps SET ByDepartment = 1 WHERE Role = ''HOD''') END");
+            await db.Database.ExecuteSqlRawAsync("IF COL_LENGTH('ApprovalSteps','HodFallback') IS NULL ALTER TABLE ApprovalSteps ADD HodFallback NVARCHAR(10) NULL");
             return;
         }
+        if (db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM pragma_table_info('ApprovalSteps') WHERE name='HodFallback'").AsEnumerable().First() == 0)
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE ApprovalSteps ADD COLUMN HodFallback TEXT NULL");
         await db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS Departments (Id INTEGER PRIMARY KEY AUTOINCREMENT, NameEn TEXT NOT NULL, NameAr TEXT NOT NULL, Code TEXT NOT NULL, Active INTEGER NOT NULL, AdAliases TEXT NULL); CREATE UNIQUE INDEX IF NOT EXISTS IX_Departments_Code ON Departments(Code)");
         await db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS DepartmentHods (Id INTEGER PRIMARY KEY AUTOINCREMENT, DepartmentId INTEGER NOT NULL, Username TEXT NOT NULL, Email TEXT NULL, DisplayName TEXT NULL, AssignedBy TEXT NOT NULL, AssignedAt TEXT NOT NULL); CREATE UNIQUE INDEX IF NOT EXISTS IX_DepartmentHods_DepartmentId_Username ON DepartmentHods(DepartmentId, Username)");
         await db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS UserDepartments (Id INTEGER PRIMARY KEY AUTOINCREMENT, Username TEXT NOT NULL, DepartmentId INTEGER NOT NULL, AssignedBy TEXT NOT NULL, AssignedAt TEXT NOT NULL); CREATE UNIQUE INDEX IF NOT EXISTS IX_UserDepartments_Username ON UserDepartments(Username)");

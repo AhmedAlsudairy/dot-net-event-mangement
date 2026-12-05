@@ -176,6 +176,20 @@ public class DepartmentRoutingTests
         Assert.True(ApprovalChain.CanDecide(e, step, TestApp.User("adam", Roles.Admin), await a.Ctx()));
     }
 
+    [Fact]
+    public async Task Step_fallback_overrides_the_global_rule()
+    {
+        using var a = new TestApp();
+        await a.SetFallback("AnyHod");                                   // global: any HOD
+        var st = await a.Db.ApprovalSteps.FirstAsync(x => x.Role == Roles.Hod); st.HodFallback = "Admin"; await a.Db.SaveChangesAsync();
+        var mk = await a.Dept("MK");
+        var e = await a.Submitted("staff", mk);
+        var step = ApprovalChain.Current(e, await a.Chain.StepsAsync())!;
+        var ctx = await a.Ctx();
+        Assert.False(ApprovalChain.CanDecide(e, step, TestApp.User("anyhod", Roles.Hod), ctx));
+        Assert.True(ApprovalChain.CanDecide(e, step, TestApp.User("adam", Roles.Admin), ctx));
+    }
+
     // ---- several HODs, two approvals needed ----
 
     [Fact]

@@ -14,9 +14,10 @@ public class AdminController : AppController
     private readonly SettingsService _settings;
     private readonly WorkflowService _wf;
     private readonly ConnectionConfig _conn;
+    private readonly ApprovalChain _chain;
     private readonly DepartmentService _dept;
     private readonly IAuthService _auth;
-    public AdminController(AppDb db, SettingsService settings, WorkflowService wf, ConnectionConfig conn, DepartmentService dept, IAuthService auth) { _dept = dept; _auth = auth; _db = db; _settings = settings; _wf = wf; _conn = conn; }
+    public AdminController(AppDb db, SettingsService settings, WorkflowService wf, ConnectionConfig conn, DepartmentService dept, IAuthService auth, ApprovalChain chain) { _chain = chain; _dept = dept; _auth = auth; _db = db; _settings = settings; _wf = wf; _conn = conn; }
 
     public async Task<IActionResult> Settings() => View(await _settings.AllAsync());
 
@@ -319,6 +320,11 @@ public class AdminController : AppController
     public async Task<IActionResult> ApprovalFlow()
     {
         ViewBag.Waiting = await _db.Events.AsNoTracking().Where(e => e.Status == EventStatus.Submitted && e.CurrentStepId != null).GroupBy(e => e.CurrentStepId!.Value).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N);
+        var ctx = await _chain.RoutingAsync();
+        var deps = await _db.Departments.AsNoTracking().Where(d => d.Active).OrderBy(d => d.NameEn).ToListAsync();
+        ViewBag.Global = ctx?.Fallback ?? HodFallbackMode.AnyHod;
+        // per active department: how many HODs it has (the flow page shows which ones have none)
+        ViewBag.DeptHods = deps.Select(d => (d, ctx != null && ctx.HodsByDepartment.TryGetValue(d.Id, out var l) ? l.Count : 0)).ToList();
         return View(await _db.ApprovalSteps.AsNoTracking().OrderBy(s => s.Order).ThenBy(s => s.Id).ToListAsync());
     }
 
@@ -384,9 +390,11 @@ public class AdminController : AppController
         if (!enabled && step.Enabled && !await CanLeave(step)) return RedirectToAction(nameof(ApprovalFlow));
         step.Name = name; step.Role = string.IsNullOrEmpty(role) ? null : role; step.Approvers = approvers.Length == 0 ? null : approvers;
         step.ByDepartment = Request.Form["byDepartment"].Contains("true");
+        var fb = (string?)Request.Form["hodFallback"];
+        step.HodFallback = fb is HodFallbackMode.AnyHod or HodFallbackMode.Admin or HodFallbackMode.SkipStep ? fb : null;   // empty = use the global rule
         step.RequiredApprovals = required; step.NotifyEmail = notifyEmail.Length == 0 ? null : notifyEmail; step.Enabled = enabled || id == 0;
         await _db.SaveChangesAsync();
-        await _wf.Audit(Username, id == 0 ? "ApprovalStepAdded" : "ApprovalStepChanged", $"{step.Name}: role {step.Role}, people {step.Approvers}, needs {step.RequiredApprovals}, by department {step.ByDepartment}, enabled {step.Enabled}");
+        await _wf.Audit(Username, id == 0 ? "ApprovalStepAdded" : "ApprovalStepChanged", $"{step.Name}: role {step.Role}, people {step.Approvers}, needs {step.RequiredApprovals}, by department {step.ByDepartment} (no-HOD rule {step.HodFallback ?? "global"}), enabled {step.Enabled}");
         return RedirectToAction(nameof(ApprovalFlow));
     }
 

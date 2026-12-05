@@ -4,6 +4,10 @@
     var waiting = (Dictionary<int, int>)ViewBag.Waiting;
     var roles = new[] { Roles.Hod, Roles.Dean, Roles.Staff, Roles.Media, Roles.Research, Roles.Admin };
     var active = Model.Where(s => s.Enabled).ToList();
+    var globalFb = (string)ViewBag.Global;
+    var deptHods = (List<(Department d, int n)>)ViewBag.DeptHods;
+    var noHod = deptHods.Where(x => x.n == 0).Select(x => L.IsAr ? x.d.NameAr : x.d.NameEn).ToList();
+    string FbName(string m) => m switch { "Admin" => L.T("only Admin decides", "يقرّر المدير فقط"), "SkipStep" => L.T("the step is skipped", "تُتخطى الخطوة"), _ => L.T("any HOD may decide", "يقرّر أي رئيس قسم") };
     string Who(ApprovalStep s)
     {
         var list = MailService.Split(s.Approvers);
@@ -21,7 +25,7 @@
         @foreach (var s in active)
         {
             <i class="bi bi-arrow-@(L.IsAr ? "left" : "right") text-muted"></i>
-            <span class="badge bg-warning text-dark p-2">@s.Name <span class="fw-normal">- @Who(s) - @L.T("needs", "يلزم") @L.Num(s.RequiredApprovals)</span></span>
+            <span class="badge bg-warning text-dark p-2">@s.Name <span class="fw-normal">- @Who(s) - @L.T("needs", "يلزم") @L.Num(s.RequiredApprovals)</span>@if (s.ByDepartment) { <span class="fw-normal"> <i class="bi bi-buildings" title="@L.T("by department", "حسب القسم")"></i></span> }</span>
         }
         <i class="bi bi-arrow-@(L.IsAr ? "left" : "right") text-muted"></i>
         <span class="badge bg-success p-2"><i class="bi bi-patch-check"></i> @L.T("Approved: image, QR and emails", "معتمد: الصورة وQR والرسائل")</span>
@@ -57,6 +61,23 @@
             <div class="col-md-8"><label class="form-label">@L.T("Extra email to tell when a request arrives (optional)", "بريد إضافي للإشعار عند وصول طلب (اختياري)")</label>
                 <input class="form-control" name="notifyEmail" value="@s.NotifyEmail" maxlength="500" placeholder="office@company.com" />
                 <div class="form-text">@L.T("Emails listed above are always told. With none, the admin mailbox is told.", "تُبلَّغ الرسائل المذكورة أعلاه دائماً. وإن لم يوجد يُبلَّغ بريد الإدارة.")</div></div>
+            @if (s.ByDepartment)
+            {
+                var eff = string.IsNullOrEmpty(s.HodFallback) ? globalFb : s.HodFallback;
+                <div class="col-md-5"><label class="form-label small mb-0">@L.T("When the department has no HOD", "عندما لا يكون للقسم رئيس")</label>
+                    <select name="hodFallback" class="form-select form-select-sm">
+                        <option value="" selected="@string.IsNullOrEmpty(s.HodFallback)">@L.T("Use the general rule", "استخدم القاعدة العامة") (@FbName(globalFb))</option>
+                        <option value="AnyHod" selected="@(s.HodFallback == "AnyHod")">@L.T("Any HOD may decide", "يقرّر أي رئيس قسم")</option>
+                        <option value="Admin" selected="@(s.HodFallback == "Admin")">@L.T("Only Admin decides", "يقرّر المدير فقط")</option>
+                        <option value="SkipStep" selected="@(s.HodFallback == "SkipStep")">@L.T("Skip this step (audited)", "تخطي هذه الخطوة (مع تسجيل)")</option>
+                    </select></div>
+                <div class="col-md-7 small align-self-end">
+                    <i class="bi bi-buildings"></i> @L.T("Departments with an HOD", "أقسام لها رئيس"): <strong>@L.Num(deptHods.Count(x => x.n > 0)) / @L.Num(deptHods.Count)</strong>
+                    <a asp-action="Departments" class="ms-1">@L.T("manage", "إدارة")</a>
+                    @if (noHod.Count > 0) { <div class="text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> @L.T("No HOD:", "بدون رئيس:") @string.Join(", ", noHod) - @FbName(eff)@(eff == "Admin" ? L.T(" (requests wait for Admin)", " (تنتظر الطلبات المدير)") : "")</div> }
+                    else if (deptHods.Count == 0) { <div class="text-muted">@L.T("No departments yet: the rule above applies to everyone.", "لا توجد أقسام بعد: تُطبَّق القاعدة أعلاه على الجميع.")</div> }
+                </div>
+            }
             <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" name="byDepartment" value="true" id="bd@(s.Id)" @(s.ByDepartment ? "checked" : null) /><input type="hidden" name="byDepartment" value="false" /><label class="form-check-label" for="bd@(s.Id)">@L.T("Route by department: only the HOD(s) of the requester's department decide (set them in Admin > Departments)", "التوجيه حسب القسم: يقرّر فقط رئيس (رؤساء) قسم مقدم الطلب (يُحدَّدون في الإدارة > الأقسام)")</label></div></div>
             <div class="col-md-2 d-flex align-items-end"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="enabled" value="true" id="en@(s.Id)" @(s.Enabled ? "checked" : null) /><input type="hidden" name="enabled" value="false" /><label class="form-check-label" for="en@(s.Id)">@L.T("Active", "فعّالة")</label></div></div>
             <div class="col-md-2 d-flex align-items-end"><button class="btn btn-primary w-100"><i class="bi bi-check2"></i> @L["Save"]</button></div>
