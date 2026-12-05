@@ -139,6 +139,8 @@ Open https://localhost:7100. Demo mode (`Auth:Mode=Dev`) has built-in users, pas
 | Admin (also Staff) | `admin@example.com` | `admin` |
 | Staff | `staff@example.com` | `staff` |
 | HOD | `hod@example.com` | `hod` |
+| Staff, Operations department | `staff2@example.com` | `staff2` |
+| HOD, Operations department | `hod2@example.com` | `hod2` |
 | Dean | `dean@example.com` | `dean` |
 | Media | `media@example.com` | `media` |
 | Research in-charge | `research@example.com` | `research` |
@@ -156,8 +158,9 @@ Open https://localhost:7100. Demo mode (`Auth:Mode=Dev`) has built-in users, pas
 2. **As `hod`** (use a private window or sign out first): open **Approvals**, press **Approve**. By default the event goes on to the **Dean**: sign in as `dean` and approve it too. **You should see** the event become *Approved* after the last step.
 3. **As `staff` again:** open the event. **You should see** a generated event image, **Download QR**, a printable **poster** and the **Food request** button.
 4. **As `staff`:** press **New request > External visit (bus)**, tomorrow's date, submit. As `hod`, open **External visits** and approve. As `admin`, open the visit, type bus details and press **Confirm**.
-5. **As `staff`:** **New request > Upload research**, choose any small PDF, press **Upload and send**. As `research`, open **Research archive**. **You should see** the upload and a download button.
-6. **As `admin`:** open **Admin > Notifications**. Email is switched off in demo mode, so each email is logged but not sent. Open **Admin > LDAP & Email**, **Admin > Settings**, **Admin > Appearance** (try a theme and dark mode), **Admin > Access & roles** and **Admin > Audit log** to look around. As `kpiofficer` or `kpimanager`, open the KPI pages.
+5. **Try department routing (optional):** as `admin` open **Admin > Departments**, add a department with the AD value `Marketing` and another with `Operations`, then add `hod` to the first and `hod2` to the second. As `staff` and as `staff2` submit an event: each request reaches only its own department's HOD.
+6. **As `staff`:** **New request > Upload research**, choose any small PDF, press **Upload and send**. As `research`, open **Research archive**. **You should see** the upload and a download button.
+7. **As `admin`:** open **Admin > Notifications**. Email is switched off in demo mode, so each email is logged but not sent. Open **Admin > LDAP & Email**, **Admin > Settings**, **Admin > Appearance** (try a theme and dark mode), **Admin > Access & roles** and **Admin > Audit log** to look around. As `kpiofficer` or `kpimanager`, open the KPI pages.
 
 > To start again from scratch, stop the app and delete `src\GuestEvents\App_Data\events.db` (and `kpi_dashboard.db` to also reset the KPIs).
 
@@ -170,7 +173,7 @@ $env:Auth__Mode = 'Dev'; $env:Auth__LoginsPerMinutePerIp = '1000'
 dotnet run --project src\GuestEvents --urls https://localhost:7100
 ```
 
-then, in another window from the repo folder, `python smoke_test.py`. **You should see** about 250 `PASS` lines and `FAILED: 0`.
+then, in another window from the repo folder, `python smoke_test.py`. **You should see** about 285 `PASS` lines and `FAILED: 0`.
 
 To test while you keep using your own copy, start a **second** instance on another port with its own databases and point the test at it (`ConnectionStrings__Default` and `ConnectionStrings__Kpi` set to files outside `App_Data`):
 
@@ -419,6 +422,18 @@ Open **Admin > Settings**. The home-page checklist shows what is still unset.
 | QR and public page | rotating QR, venue network prefixes | protect check-in |
 | Event image, Evaluation, Email templates, Display | titles, colours, fonts, wording, digits, date format | look and wording |
 | Audit log | how many days to keep log entries (365; 0 = forever) | how long the activity log is kept |
+
+### Step C11b. Set up departments and their HODs (optional, recommended)
+
+Open **Admin > Departments** (the guide on the page walks through it):
+
+1. **Add each department** with its English and Arabic name, a short code and the AD "department" text(s) that belong to it.
+2. **Map unmapped values**: the yellow box lists department texts found on requests or at sign-in that match nothing. Use **Add as alias to...** for each.
+3. **Add the HOD(s)** of each department by username or email.
+4. In **Admin > Approval flow** make sure **Route by department** is ticked on the HOD step.
+5. Choose what happens when a department has no HOD (any HOD, only Admin, or skip the step).
+
+**You should see** on the Departments page four green ticks, and on the Approval flow page "Departments with an HOD: N / N". Until you add departments and HODs nothing changes for users. Existing databases are upgraded automatically on start (new tables and columns, then a safe backfill of `DepartmentId` on older requests).
 
 Then open **Admin > Appearance** for the colours, light or dark mode, fonts and text size, and **Admin > Approval flow** for who approves events.
 

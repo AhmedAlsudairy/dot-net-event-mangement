@@ -339,6 +339,7 @@ public class AdminController : AppController
         var used = await _db.Events.Where(e => e.DepartmentId != null).Select(e => e.DepartmentId!.Value).Concat(_db.Visits.Where(v => v.DepartmentId != null).Select(v => v.DepartmentId!.Value)).Distinct().ToListAsync();
         ViewBag.Used = used.ToHashSet();
         ViewBag.Settings = await _settings.AllAsync();
+        ViewBag.RoutedSteps = await _db.ApprovalSteps.CountAsync(s => s.Enabled && s.ByDepartment);
         return View();
     }
 

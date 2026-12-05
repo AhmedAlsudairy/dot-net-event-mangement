@@ -84,6 +84,9 @@ A role can come from **several** AD groups, and any person can also be given a r
 | EV-4a | **Who decides.** A step lists either a role (everyone with it may decide) or named people (emails or usernames; then only they may decide). Each step has *Approvals needed* (1-20): that many different people must approve before the request moves on, e.g. 2 of 3 committee members. A step may be switched off. |
 | EV-4b | **Sequence.** Steps run strictly one after the other. When a step has enough approvals the next step's people are emailed and the requester is told; after the last step the event is Approved (image, QR and the final emails). A rejection by any eligible person at any step needs a comment and returns the request to the requester, who can edit and resubmit; it then starts again at step 1. |
 | EV-4c | **Rules.** Each person can approve once per step. A requester can never approve their own request. A person sees only the requests waiting at a step they may decide. A step with requests waiting cannot be switched off or deleted and at least one step must stay active. Every decision is stored with the step name and shown in the decision history. |
+| EV-4d | **Department routing.** Departments are managed in the app (Admin > **Departments**): English and Arabic name, unique code, active flag and the AD "department" values (aliases) that map to it. A person's department is the admin **user override**, else the department whose alias matches their AD value (case and spaces ignored), else none. The department is stored on the request (`DepartmentId`) when it is created or submitted; the text snapshot `RequesterDepartment` is kept. With the setting *Requesters choose the department* (or when none is found) the forms show a list of active departments. A department used by a request is only deactivated, never deleted. Older requests are filled in by a one-time, repeatable startup backfill. |
+| EV-4e | **Department HODs.** Each department has one or more HODs (`DepartmentHod`). A step with *Route by department* (default for the HOD role) sends the request only to the HODs of the requester's department (the step's named people narrow it further; the person must also hold the step's role); "approvals needed" counts different HODs. The requester is never in the audience. Arrival and reminder emails go to those HODs (plus the step's extra address). |
+| EV-4f | **When a department has no HOD** the rule is *Any HOD* (default, same as before), *Admin only* or *Skip the step* (audited; a request is never approved without a human decision, so with no other step it waits for an Admin). The rule is global and each step may override it. Removing a mapping later moves requests that sit at a skippable step on. |
 | EV-5 | A reminder email goes to the people of the current step after a configurable number of working days (Sunday to Thursday). |
 | EV-6 | When the **last approval step** approves (the Dean in the default chain), the system generates the event image (locked template, bilingual) and a QR code, then emails the media officer (image), the company contact (image), the admin mailbox and the requester. |
 | EV-7 | Status rolls over automatically: Approved, Event done, Evaluation closed. |
@@ -109,6 +112,7 @@ A role can come from **several** AD groups, and any person can also be given a r
 
 | ID | Requirement |
 |---|---|
+| XV-D | **Department routing for visits.** The HODs of the requester's department are emailed, may approve or reject and see that department's visits. People listed in Settings > External visits and Admin keep their rights; with nobody listed and a department that has HODs, only they and Admin decide. A requester never decides their own visit through the department path. |
 | XV-1 | Staff create an external visit: visit name, destination and address, purpose, date, departure and return time, pick-up point, grade or class, number of students, accompanying staff, supervisor name and phone, notes. |
 | XV-2 | Return time must be after departure time. The date cannot be in the past; same-day requests are allowed. |
 | XV-3 | Minimum notice (days before the trip) is configurable; 0 means no limit. |
@@ -278,19 +282,23 @@ A single ASP.NET Core 8 MVC application serves both the internal site and the pu
 
 ## 7. Data model
 
-The events database holds 14 tables managed by Entity Framework Core. The separate KPI database (Kpis, Entities, TrackingItems, ReviewItems, Roles, RolePermissions and a few unused legacy tables) is described in the KPI dashboard's own model and is migrated with EF Core migrations. External visits and research uploads are standalone tables, so they do not touch the event tables.
+The events database holds 18 tables managed by Entity Framework Core. The separate KPI database (Kpis, Entities, TrackingItems, ReviewItems, Roles, RolePermissions and a few unused legacy tables) is described in the KPI dashboard's own model and is migrated with EF Core migrations. External visits and research uploads are standalone tables, so they do not touch the event tables.
 
 | Table | Purpose | Key fields |
 |---|---|---|
-| Events | Guest event request | CurrentStepId, StepStartedAt, KpiId, KpiLabel, Name, Type, Presenter, CompanyName, ContactName/Email/Phone, Date, EndDate, StartTime, EndTime, Venue, ExpectedAttendees, ContentAr/En, Status, requester fields, SubmittedAt |
+| Events | Guest event request | DepartmentId, CurrentStepId, StepStartedAt, KpiId, KpiLabel, Name, Type, Presenter, CompanyName, ContactName/Email/Phone, Date, EndDate, StartTime, EndTime, Venue, ExpectedAttendees, ContentAr/En, Status, requester fields, SubmittedAt |
 | Approvals | One row per decision on an event | EventRequestId, ApproverUsername, Approved, StepId, StepName (snapshot), Comment, DecidedAt |
-| ApprovalSteps | The configurable approval chain | Order, Name, Role, Approvers (emails/usernames), RequiredApprovals, NotifyEmail, Enabled |
+| ApprovalSteps | The configurable approval chain | Order, Name, Role, Approvers (emails/usernames), RequiredApprovals, NotifyEmail, Enabled, ByDepartment, HodFallback (empty = global rule) |
+| Departments | Departments managed in the app | NameEn, NameAr, Code (unique), Active, AdAliases |
+| DepartmentHods | HODs of a department | DepartmentId, Username, Email, DisplayName, AssignedBy, AssignedAt (unique per department and username) |
+| UserDepartments | Admin override of a person's department | Username (unique), DepartmentId, AssignedBy, AssignedAt |
+| SeenAdDepartments | AD department values seen at sign-in (suggestions for aliases) | Value (unique), LastSeen |
 | Images | Generated event image | EventRequestId (1:1), FilePath |
 | QRCodes | QR token and time windows | EventRequestId (1:1), Token (unique), CheckInOpen, CheckInClose, EvaluationClose |
 | Attendances | Check-ins | EventRequestId, FullName, Organization, Day, DeviceHash (salt A) |
 | Evaluations | Anonymous ratings | EventRequestId, Overall, Presenter, Content, VenueOrg, Food, Comments, DeviceHash (salt B) |
 | FoodRequests | Food order for an event | EventRequestId, People, Meal, DeliveryTime, Location, Status |
-| Visits | External visit (bus request) | KpiId, KpiLabel, Name, Destination, Date, DepartureTime, ReturnTime, PickupLocation, StudentCount, StaffCount, SupervisorName/Phone, Status, DecisionBy, DecisionComment, BusDetails |
+| Visits | External visit (bus request) | DepartmentId, KpiId, KpiLabel, Name, Destination, Date, DepartureTime, ReturnTime, PickupLocation, StudentCount, StaffCount, SupervisorName/Phone, Status, DecisionBy, DecisionComment, BusDetails |
 | Settings | Key/value configuration | Key, Value |
 | Notifications | Log of every email | Recipient, Subject, Success, Error |
 | RoleAssignments | In-app roles for people, by email or username | Username, Role (unique together), EntityId (the department of a KPI officer), AssignedBy, AssignedAt |

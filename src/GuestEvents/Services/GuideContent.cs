@@ -22,24 +22,41 @@ public static class GuideContent
                 "Choose **One day** or **Multiple days**. For several days pick the first and last date - the start and end time then apply to every day.",
                 "Company name, logo, presenter, dates, venue and content are printed on the event image automatically after approval.",
                 "Write the content in **English and Arabic** - the image is bilingual. Keep it short (a few lines).",
+                "Your **department** is found automatically. If a list appears, choose it - the request then goes to that department's HOD.",
                 "Press **Submit for approval**. The HOD is notified and you get an email with the decision." }),
             new("تعبئة الطلب", new[] {
                 "الحقول المعلّمة بـ **\\*** مطلوبة عند الإرسال. يمكنك **حفظ كمسودة** في أي وقت وإكمالها لاحقاً.",
                 "اختر **يوماً واحداً** أو **عدة أيام**. لعدة أيام حدّد أول وآخر تاريخ - ووقت البدء والانتهاء ينطبقان على كل يوم.",
                 "اسم الشركة والشعار والمقدّم والتواريخ والمكان والمحتوى تُطبع على صورة الفعالية تلقائياً بعد الموافقة.",
                 "اكتب المحتوى **بالعربية والإنجليزية** - الصورة ثنائية اللغة. اجعله قصيراً (بضعة أسطر).",
+                "يُحدَّد **قسمك** تلقائياً. إن ظهرت قائمة فاختر قسمك - عندها يذهب الطلب إلى رئيس ذلك القسم.",
                 "اضغط **إرسال للموافقة**. سيصل إشعار لرئيس القسم وتصلك رسالة بالقرار." })),
         ["approvals"] = (
             new("Reviewing requests", new[] {
-                "Check the facts on each card. Click the event name to see everything, including the content text.",
+                "Check the facts on each card. Click the event name to see everything, including the content text. Department steps show only the requests of **your department**.",
                 "Every event goes through the approval steps Admin set up (by default the **HOD**, then the **Dean**). When you press **Approve** the request moves on to the next step (its people are emailed); some steps need several approvals. After the **last** step approves, the system creates the image and QR code and sends the emails to Media, the company contact, Admin and the requester.",
                 "**Reject** needs a comment. The requester can fix the request and send it again - you will see it here again.",
                 "If a request waits too long (default 2 working days, Sunday to Thursday) a reminder email is sent." }),
             new("مراجعة الطلبات", new[] {
-                "راجع المعلومات في كل بطاقة. اضغط على اسم الفعالية لعرض كل التفاصيل بما فيها نص المحتوى.",
+                "راجع المعلومات في كل بطاقة. اضغط على اسم الفعالية لعرض كل التفاصيل بما فيها نص المحتوى. خطوات الأقسام تعرض طلبات **قسمك** فقط.",
                 "تمر كل فعالية بخطوات الاعتماد التي حدّدتها الإدارة (افتراضياً **رئيس القسم** ثم **العميد**). عند الموافقة ينتقل الطلب إلى الخطوة التالية ويصل أصحابها بريد، وبعض الخطوات تحتاج عدة موافقات. وبعد موافقة **الخطوة الأخيرة** ينشئ النظام الصورة ورمز QR ويرسل الرسائل إلى الإعلام وجهة الاتصال والإدارة ومقدّم الطلب.",
                 "**الرفض** يتطلب تعليقاً. يمكن لمقدّم الطلب التعديل وإعادة الإرسال وسيظهر لك هنا مرة أخرى.",
                 "إذا طال انتظار الطلب (افتراضياً يومان عمل، من الأحد إلى الخميس) تُرسل رسالة تذكير." })),
+        ["departments"] = (
+            new("Setting up departments and their HODs", new[] {
+                "**1. Add the departments** (English and Arabic name, a short code). In **AD values** type the department text your directory uses, for example *Information Technology*, so people are matched automatically.",
+                "**2. Map the unmapped values**: the yellow box lists department texts found on requests or at sign-in that match nothing. Pick a department and press **Add** to link them.",
+                "**3. Add the HOD(s)** of each department by username or email. A department can have several; set \"approvals needed\" in the Approval flow to require more than one.",
+                "**4. Check the HOD step** in **Approval flow**: *Route by department* must be ticked. Then a request goes only to its own department's HODs.",
+                "**5. Choose what happens when a department has no HOD**: any HOD (as before), only Admin, or skip the step. A step can override this choice.",
+                "People whose department cannot be found can be given an **override**, or you can let requesters **choose** the department on the form." }),
+            new("إعداد الأقسام ورؤسائها", new[] {
+                "**١. أضف الأقسام** (الاسم بالعربية والإنجليزية ورمز قصير). في **قيم AD** اكتب نص القسم كما يظهر في الدليل مثل *Information Technology* ليُطابَق الأشخاص تلقائياً.",
+                "**٢. اربط القيم غير المربوطة**: يعرض المربع الأصفر نصوص الأقسام التي ظهرت في الطلبات أو عند الدخول ولا تطابق شيئاً. اختر قسماً واضغط **إضافة**.",
+                "**٣. أضف رئيس (رؤساء) كل قسم** باسم المستخدم أو البريد. يمكن أن يكون للقسم عدة رؤساء، وحدّد \"عدد الموافقات\" في مسار الموافقات إن أردت أكثر من موافقة.",
+                "**٤. راجع خطوة رئيس القسم** في **مسار الموافقات**: يجب تفعيل *التوجيه حسب القسم*. عندها يذهب الطلب إلى رؤساء قسمه فقط.",
+                "**٥. اختر ما يحدث عندما لا يكون للقسم رئيس**: أي رئيس قسم (كما كان)، أو المدير فقط، أو تخطي الخطوة. ويمكن لكل خطوة أن تخالف هذا الاختيار.",
+                "يمكن تحديد **قسم يدوي** لمن لا يُعثر على قسمه، أو السماح لمقدّم الطلب بـ **اختيار** القسم في النموذج." })),
         ["food-create"] = (
             new("Ordering food for the event", new[] {
                 "Only **approved** events can have a food request.",

@@ -129,6 +129,7 @@ public class HomeController : AppController
         {
             vm.Actions.Add(new("bar-chart-line", T("Reports & Excel", "التقارير وExcel"), Url.Action("Index", "Reports")!));
             vm.Actions.Add(new("diagram-3", T("Approval flow", "مسار الموافقات"), Url.Action("ApprovalFlow", "Admin")!));
+            vm.Actions.Add(new("buildings", T("Departments", "الأقسام"), Url.Action("Departments", "Admin")!));
             vm.Actions.Add(new("people", T("Access & roles", "الصلاحيات والأدوار"), Url.Action("RolesPage", "Admin")!));
             vm.Actions.Add(new("palette", T("Appearance", "المظهر"), Url.Action("Appearance", "Admin")!));
         }
@@ -194,6 +195,8 @@ public class HomeController : AppController
                 Changed("MediaOfficerEmail"), Url.Action("Settings", "Admin")!),
             new(T("Check the approval flow", "راجع مسار الموافقات"), T("Choose who approves each step (by role or by name) and where the emails go.", "حدّد من يعتمد كل خطوة (بالدور أو بالاسم) وأين تذهب الرسائل."),
                 steps.Any(x => !string.IsNullOrWhiteSpace(x.Approvers) || !string.IsNullOrWhiteSpace(x.NotifyEmail)), Url.Action("ApprovalFlow", "Admin")!),
+            new(T("Add departments and their HODs", "أضف الأقسام ورؤساءها"), T("So each request goes only to the HOD of the requester's department.", "ليذهب كل طلب إلى رئيس قسم مقدّمه فقط."),
+                await _db.DepartmentHods.AnyAsync(), Url.Action("Departments", "Admin")!),
         };
     }
 }

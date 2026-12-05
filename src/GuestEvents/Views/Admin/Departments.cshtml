@@ -11,6 +11,24 @@
 }
 <div class="page-head"><div><h3>@ViewData["Title"]</h3>
     <div class="sub">@L.T("Departments are managed here, not read raw from Active Directory. Each has its own HOD(s) who approve the requests of that department.", "تُدار الأقسام هنا ولا تؤخذ مباشرة من Active Directory. لكل قسم رئيس (أو أكثر) يعتمد طلبات قسمه.")</div></div></div>
+<partial name="_Guide" model='"departments"' />
+@{
+    var routed = (int)ViewBag.RoutedSteps;
+    var withHod = activeDeps.Count(d => hods.Any(h => h.DepartmentId == d.Id));
+    var stepsDone = new[] { (activeDeps.Count > 0, L.T("Add departments", "أضف الأقسام"), activeDeps.Count + " " + L.T("active", "فعّال")),
+        (unmapped.Count == 0 && activeDeps.Count > 0, L.T("Map AD values", "اربط قيم AD"), unmapped.Count == 0 ? L.T("none left", "لا شيء متبقٍ") : unmapped.Count + " " + L.T("unmapped", "غير مربوط")),
+        (activeDeps.Count > 0 && withHod == activeDeps.Count, L.T("Add HODs", "أضف الرؤساء"), withHod + " / " + activeDeps.Count),
+        (routed > 0, L.T("Route the HOD step", "وجّه خطوة الرئيس"), routed > 0 ? L.T("on", "مفعّل") : L.T("off - tick it in Approval flow", "متوقف - فعّله في مسار الموافقات")) };
+}
+<div class="row g-2 mb-3">
+    @foreach (var (ok, label, note) in stepsDone)
+    {
+        <div class="col-6 col-lg-3"><div class="border rounded p-2 h-100 d-flex gap-2 align-items-start @(ok ? "border-success" : "border-warning")">
+            <i class="bi @(ok ? "bi-check-circle-fill text-success" : "bi-exclamation-circle text-warning") mt-1"></i>
+            <div><div class="fw-semibold small">@label</div><div class="text-muted small">@note</div></div></div></div>
+    }
+</div>
+@if (routed == 0) { <div class="alert alert-warning small"><i class="bi bi-exclamation-triangle"></i> @L.T("No approval step routes by department yet, so every HOD still sees every request. Tick \"Route by department\" on the HOD step.", "لا توجد خطوة موافقة موجّهة حسب القسم بعد، لذا يرى كل رئيس قسم كل الطلبات. فعّل \"التوجيه حسب القسم\" في خطوة الرئيس.") <a asp-action="ApprovalFlow">@L.T("Open Approval flow", "فتح مسار الموافقات")</a></div> }
 @if (TempData["Error"] != null) { <div class="alert alert-danger"><i class="bi bi-exclamation-triangle"></i> @L[(string)TempData["Error"]!]</div> }
 @if (TempData["Saved"] != null) { <div class="alert alert-success py-2"><i class="bi bi-check-circle"></i> @L["Saved"]</div> }
 
@@ -54,7 +72,8 @@
                 <div class="col-md-4"><label class="form-label small mb-0">@L.T("Name (English)", "الاسم (إنجليزي)")</label><input class="form-control" name="nameEn" value="@d.NameEn" maxlength="150" required /></div>
                 <div class="col-md-4"><label class="form-label small mb-0">@L.T("Name (Arabic)", "الاسم (عربي)")</label><input class="form-control" name="nameAr" value="@d.NameAr" maxlength="150" required dir="rtl" /></div>
                 <div class="col-md-2"><label class="form-label small mb-0">@L.T("Code", "الرمز")</label><input class="form-control" name="code" value="@d.Code" maxlength="30" required /></div>
-                <div class="col-md-2 d-flex align-items-end"><span class="badge @(d.Active ? "bg-success" : "bg-secondary")">@(d.Active ? L.T("Active", "فعّال") : L.T("Inactive", "غير فعّال"))</span></div>
+                <div class="col-md-2 d-flex align-items-end"><span class="badge @(d.Active ? "bg-success" : "bg-secondary")">@(d.Active ? L.T("Active", "فعّال") : L.T("Inactive", "غير فعّال"))</span>
+                    @if (d.Active) { <span class="badge ms-1 @(dh.Count > 0 ? "bg-primary" : "bg-warning text-dark")">@(dh.Count > 0 ? L.Num(dh.Count) + " " + L.T("HOD", "رئيس") : L.T("No HOD", "بدون رئيس"))</span> }</div>
                 <div class="col-12"><label class="form-label small mb-0">@L.T("AD values that belong here (separate with ;)", "قيم AD التابعة لهذا القسم (افصل بـ ;)")</label><input class="form-control" name="aliases" value="@d.AdAliases" maxlength="2000" placeholder="Information Technology; IT Dept" dir="auto" /></div>
                 <div class="col-12 d-flex gap-2 flex-wrap"><button class="btn btn-sm btn-primary"><i class="bi bi-check2"></i> @L["Save"]</button></div>
             </form>
